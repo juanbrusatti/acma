@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_09_15_171109) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_23_210613) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -99,6 +99,23 @@ ActiveRecord::Schema[8.0].define(version: 2026_09_15_171109) do
     t.index ["source"], name: "index_official_rate_histories_on_source"
   end
 
+  create_table "optimization_plate_usages", force: :cascade do |t|
+    t.bigint "optimization_id", null: false
+    t.bigint "glassplate_id", null: false
+    t.integer "quantity", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["glassplate_id"], name: "index_optimization_plate_usages_on_glassplate_id"
+    t.index ["optimization_id"], name: "index_optimization_plate_usages_on_optimization_id"
+  end
+
+  create_table "optimizations", force: :cascade do |t|
+    t.string "status", default: "pendiente", null: false
+    t.binary "plans_zip"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
   create_table "projects", force: :cascade do |t|
     t.string "name"
     t.text "description"
@@ -111,6 +128,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_09_15_171109) do
     t.decimal "price"
     t.decimal "price_without_iva"
     t.date "date_of_optimization"
+    t.bigint "optimization_id"
+    t.index ["optimization_id"], name: "index_projects_on_optimization_id"
   end
 
   create_table "scraps", force: :cascade do |t|
@@ -124,6 +143,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_09_15_171109) do
     t.string "color"
     t.string "input_work"
     t.string "location"
+    t.bigint "optimization_src_id"
+    t.bigint "optimization_dst_id"
+    t.index ["optimization_dst_id"], name: "index_scraps_on_optimization_dst_id"
+    t.index ["optimization_src_id"], name: "index_scraps_on_optimization_src_id"
   end
 
   create_table "supplies", force: :cascade do |t|
@@ -141,4 +164,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_09_15_171109) do
   add_foreign_key "dvhs", "scraps", column: "scrap2_id"
   add_foreign_key "glasscuttings", "projects"
   add_foreign_key "glasscuttings", "scraps"
+  add_foreign_key "optimization_plate_usages", "glassplates"
+  add_foreign_key "optimization_plate_usages", "optimizations"
+  add_foreign_key "projects", "optimizations"
+  add_foreign_key "scraps", "optimizations", column: "optimization_dst_id"
+  add_foreign_key "scraps", "optimizations", column: "optimization_src_id"
 end

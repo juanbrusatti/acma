@@ -2,6 +2,7 @@ class Project < ApplicationRecord
   # Associations
   has_many :dvhs, dependent: :destroy
   has_many :glasscuttings, dependent: :destroy
+  belongs_to :optimization, optional: true
 
   # Nested attributes for form handling
   accepts_nested_attributes_for :glasscuttings, allow_destroy: true
