@@ -701,10 +701,18 @@ class ProjectsController < ApplicationController
     end
   end
 
+  # The optimizer lists a plate row id once per plate it used ("Plancha_<id>_<n>"),
+  # so a row with quantity 10 and one plate used comes back once. Discount only
+  # what was used; never destroy the row, even when quantity reaches 0.
   def delete_used_stock(used_stock_data)
-    for stock_data in used_stock_data
-      glassplate = Glassplate.find_by(id: stock_data)
-      glassplate.destroy if glassplate
+    Array(used_stock_data).map(&:to_s).tally.each do |plate_id, used|
+      glassplate = Glassplate.find_by(id: plate_id)
+      next unless glassplate
+
+      glassplate.with_lock do
+        remaining = [ glassplate.quantity.to_i - used, 0 ].max
+        glassplate.update!(quantity: remaining)
+      end
     end
   end
 
