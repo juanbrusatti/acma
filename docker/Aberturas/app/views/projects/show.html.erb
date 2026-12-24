@@ -96,12 +96,23 @@
     </div>
   <% end %>
 
+  <% if @pending_optimization.present? %>
+    <div class="mt-6 bg-orange-50 border-l-4 border-orange-400 p-4 flex items-center justify-between gap-4">
+      <p class="text-sm text-orange-800">
+        Este proyecto tiene una optimización <strong>pendiente de aceptación</strong>.
+      </p>
+      <%= link_to "Ver optimización pendiente", confirm_optimization_project_path(@project), class: "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-orange-600 text-white hover:bg-orange-700 h-10 px-6 flex-shrink-0" %>
+    </div>
+  <% end %>
+
   <div class="mt-8 flex flex-col sm:flex-row gap-4 justify-between" id="project-actions-view">
     <% if !@project.date_of_optimization.present? %>
       <%= link_to "Editar", new_project_path(project_id: @project.id), class: "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-6" %>
-      <button id="open-optimize-modal" class="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-6">
-        Optimizar Corte
-      </button>
+      <% if @project.optimization_id.nil? %>
+        <button id="open-optimize-modal" class="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-6">
+          Optimizar Corte
+        </button>
+      <% end %>
     <% end %>
     <%= link_to "Volver", projects_path, class: "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-6" %>
   </div>

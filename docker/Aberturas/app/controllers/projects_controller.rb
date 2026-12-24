@@ -1,5 +1,14 @@
 class ProjectsController < ApplicationController
   include ScrapsHelper
+
+  # Raised while building a pending optimization when stock/scraps that the
+  # optimizer used are no longer available (concurrent reservation).
+  class OptimizationUnavailableError < StandardError; end
+
+  # Raised when confirming/cancelling an optimization that is not in the
+  # expected state.
+  class OptimizationStateError < StandardError; end
+
   def index
     @projects = Project.all
 
@@ -49,7 +58,11 @@ class ProjectsController < ApplicationController
 
   def show
     @project = Project.find(params[:id])
-    @projects = Project.all.excluding(@project).where(date_of_optimization: nil)
+    @projects = Project.all.excluding(@project).where(date_of_optimization: nil, optimization_id: nil)
+
+    if @project.optimization_id.present?
+      @pending_optimization = Optimization.without_zip.find_by(id: @project.optimization_id, status: "pendiente")
+    end
   end
 
   def edit
@@ -190,122 +203,124 @@ class ProjectsController < ApplicationController
   def optimize
     @project = Project.find(params[:id])
 
-    # Recibir y mostrar los IDs de proyectos seleccionados
+    if @project.optimization_id.present?
+      redirect_to project_path(@project), alert: "Este proyecto ya tiene una optimización pendiente o confirmada. No se puede volver a optimizar."
+      return
+    end
+
+    # Recibir los IDs de proyectos seleccionados, descartando los que ya
+    # tengan una optimización en curso (no se pueden volver a optimizar).
+    project_ids = []
+    skipped_project_names = []
+
     if params[:project_ids].present?
-      project_ids = params[:project_ids].split(',').map(&:to_i)
-      project_ids.delete(@project.id) # Delete current project ID
+      requested_ids = params[:project_ids].split(',').map(&:to_i).uniq
+      requested_ids.delete(@project.id)
+
+      Project.where(id: requested_ids).each do |proj|
+        if proj.optimization_id.present?
+          skipped_project_names << proj.name
+        else
+          project_ids << proj.id
+        end
+      end
     end
 
     require 'net/http'
     optimizer_url = ENV.fetch('OPTIMIZER_URL', 'http://optimizer:8000/optimize')
     uri = URI.parse(optimizer_url)
 
-    pieces_to_cut, stock = create_microservice_params(stock_flag = params[:stock], scraps_flag = params[:scraps], flo_lam_flag = params[:flo_lam], project_ids = project_ids.nil? ? nil : project_ids)
+    pieces_to_cut, stock = create_microservice_params(params[:stock], params[:scraps], params[:flo_lam], project_ids.presence)
 
     call_microservice_optimizer(uri, pieces_to_cut, stock)
-    
-    # Verify that optimization was successful and JSON summary was saved
-    json_path = Rails.root.join("tmp", "optimizations", "project_#{@project.id}_summary.json")
-    if @optimization_failed || !File.exist?(json_path)
+
+    if @optimization_failed || @optimizer_result.blank? || @optimizer_zip_bytes.blank?
       redirect_to project_path(@project), alert: "Error al procesar la respuesta del optimizador. Intente nuevamente."
       return
     end
-    
-    redirect_to confirm_optimization_project_path(@project, project_ids: project_ids.nil? ? nil : project_ids)
+
+    begin
+      create_pending_optimization!(@optimizer_result, @optimizer_zip_bytes, [ @project.id ] + project_ids)
+    rescue OptimizationUnavailableError => e
+      redirect_to project_path(@project), alert: e.message
+      return
+    end
+
+    notice = "Optimización generada. Revísela y confírmela para actualizar el stock."
+    if skipped_project_names.any?
+      notice += " Se omitieron los siguientes proyectos por ya tener una optimización en curso: #{skipped_project_names.join(', ')}."
+    end
+
+    redirect_to confirm_optimization_project_path(@project), notice: notice
   end
 
-  # View to confirm optimization results
+  # View to confirm optimization results. Built entirely from the DB so a
+  # pending optimization can be reviewed/confirmed at any later time.
   def confirm_optimization
     @project = Project.find(params[:id])
-    # @project_ids = params[:project_ids]
 
-    # Pull optimization data from JSON file
-    json_path = Rails.root.join("tmp", "optimizations", "project_#{@project.id}_summary.json")
-
-    if File.exist?(json_path)
-      @optimization_data = JSON.parse(File.read(json_path))
-    else
-      @optimization_data = nil
-    end
-
-    if @optimization_data.nil?
-      redirect_to project_path(@project), alert: "No hay datos de optimización disponibles....."
-    end
-  end
-
-  def accept_optimize
-    @project = Project.find(params[:id])
-    @project_ids = params[:project_ids].present? ? params[:project_ids] : []
-
-    # Leer optimization_data desde archivo JSON
-    json_path = Rails.root.join("tmp", "optimizations", "project_#{@project.id}_summary.json")
-    optimization_data = File.exist?(json_path) ? JSON.parse(File.read(json_path)) : nil
-
-    Rails.logger.info "accept_optimize: optimization_data = #{optimization_data.inspect}"
-
-    if optimization_data.nil? || optimization_data.empty?
+    if @project.optimization_id.blank?
       redirect_to project_path(@project), alert: "No hay datos de optimización disponibles."
       return
     end
 
-    # Usar las claves correctas y tolerar variantes
-    new_scraps = optimization_data['new_scraps'] || optimization_data[:new_scraps] || {}
-    used_scraps = optimization_data['deleted_scraps'] || optimization_data['deleted_scrap'] || optimization_data[:deleted_scraps] || []
-    used_stock = optimization_data['deleted_stock'] || optimization_data[:deleted_stock] || []
+    @optimization = Optimization.without_zip.find(@project.optimization_id)
 
-    Rails.logger.info "accept_optimize: new_scraps = #{new_scraps.inspect}"
-    Rails.logger.info "accept_optimize: used_scraps = #{used_scraps.inspect}"
-    Rails.logger.info "accept_optimize: used_stock = #{used_stock.inspect}"
-
-    create_scraps(new_scraps.is_a?(Hash) ? new_scraps.values : Array(new_scraps)) if new_scraps.any?
-    delete_used_scraps(used_scraps) if used_scraps.any?
-    delete_used_stock(used_stock) if used_stock.any?
-
-    @project.update(date_of_optimization: Date.today, status: "Terminado")
-    @project_ids.each do |proj_id|
-      begin
-        proj = Project.find(proj_id)
-        proj.update(date_of_optimization: Date.today, status: "Terminado")
-      rescue ActiveRecord::RecordNotFound
-        next
-      end
+    unless @optimization.status == "pendiente"
+      redirect_to project_path(@project), alert: "Esta optimización ya fue procesada."
+      return
     end
 
-    # Clean up temporary files
-    optimizations_dir = Rails.root.join("tmp", "optimizations")
-    zip_path = optimizations_dir.join("project_#{@project.id}.zip")
-    json_path = optimizations_dir.join("project_#{@project.id}_summary.json")
+    @optimization_projects = Project.where(optimization_id: @optimization.id)
+    @new_scraps = Scrap.where(optimization_src_id: @optimization.id)
+    @consumed_scraps = Scrap.where(optimization_dst_id: @optimization.id)
+    @plate_usages = OptimizationPlateUsage.where(optimization_id: @optimization.id).includes(:glassplate)
+  end
 
-    File.delete(zip_path) if File.exist?(zip_path)
-    File.delete(json_path) if File.exist?(json_path)
+  # Confirm a pending optimization: consumes reservations and updates stock.
+  def accept_optimize
+    @project = Project.find(params[:id])
+
+    begin
+      confirm_optimization_for_project!(@project)
+    rescue OptimizationStateError => e
+      redirect_to project_path(@project), alert: e.message
+      return
+    end
 
     redirect_to projects_path, notice: "Optimización aceptada y stock actualizado!!"
   end
 
-  # Cancel optimization process
+  # Cancel a pending optimization process, releasing every reservation.
   def cancel_optimize
     @project = Project.find(params[:id])
-    # Clean up temporary files
-    optimizations_dir = Rails.root.join("tmp", "optimizations")
-    zip_path = optimizations_dir.join("project_#{@project.id}.zip")
-    json_path = optimizations_dir.join("project_#{@project.id}_summary.json")
 
-    File.delete(zip_path) if File.exist?(zip_path)
-    File.delete(json_path) if File.exist?(json_path)
+    begin
+      cancel_optimization_for_project!(@project)
+    rescue OptimizationStateError => e
+      redirect_to project_path(@project), alert: e.message
+      return
+    end
 
     redirect_to project_path(@project), notice: "Optimización cancelada."
   end
 
   def download_optimization_zip
     @project = Project.find(params[:id])
-    zip_path = Rails.root.join("tmp", "optimizations", "project_#{@project.id}.zip")
 
-    if zip_path.nil? || !File.exist?(zip_path)
+    if @project.optimization_id.blank?
       redirect_to project_path(@project), alert: "No hay datos de optimización disponibles....."
       return
     end
 
-    send_file zip_path,
+    optimization = Optimization.select(:id, :plans_zip).find(@project.optimization_id)
+
+    if optimization.plans_zip.blank?
+      redirect_to project_path(@project), alert: "No hay datos de optimización disponibles....."
+      return
+    end
+
+    send_data optimization.plans_zip,
               type: "application/zip",
               disposition: "attachment",
               filename: "optimizacion_proyecto_#{@project.id}.zip"
@@ -404,16 +419,6 @@ class ProjectsController < ApplicationController
   end
 
   private
-
-  def clean_optimizations_dir(optimizations_dir)
-    if Dir.exist?(optimizations_dir)
-        Dir.foreach(optimizations_dir) do |f|
-          next if f == '.' || f == '..'
-          file_path = File.join(optimizations_dir, f)
-          File.delete(file_path) if File.file?(file_path)
-        end
-    end
-  end
 
   def create_microservice_params(stock_flag = false, scraps_flag = false, flo_lam_flag = false, project_ids = nil)
     pieces_to_cut = []
@@ -586,22 +591,13 @@ class ProjectsController < ApplicationController
       content_type = response["content-type"] || response["Content-Type"]
       body = response.body
 
-      # When the microservice returns (JSON + ZIP),
-      # we save the JSON in @optimizer_summary and send the ZIP as a download.
+      # When the microservice returns (JSON + ZIP), we keep both in memory
+      # (@optimizer_result / @optimizer_zip_bytes) to be persisted into the
+      # DB by create_pending_optimization! — nothing is written to disk.
       zip_bytes = nil
-      zip_filename = "cutting_plan_visuals.zip"
       json_text = nil
 
       parsed_ok = false
-
-      # Prepare optimization dir
-      optimizations_dir = Rails.root.join("tmp", "optimizations")
-      FileUtils.mkdir_p(optimizations_dir)
-      # Clean old files for this project to avoid confusion
-      old_zip = optimizations_dir.join("project_#{@project.id}.zip")
-      old_json = optimizations_dir.join("project_#{@project.id}_summary.json")
-      File.delete(old_zip) if File.exist?(old_zip)
-      File.delete(old_json) if File.exist?(old_json)
 
       # Try with MIME parser from 'mail' gem (available in Rails)
       begin
@@ -612,14 +608,7 @@ class ProjectsController < ApplicationController
           json_part = mail.parts.find { |p| p.mime_type&.include?('application/json') }
           zip_part  = mail.parts.find { |p| p.mime_type&.include?('application/zip') }
           json_text = json_part&.decoded
-          if zip_part
-            zip_bytes = zip_part.body.decoded
-            zip_filename = zip_part.filename.presence || zip_filename
-            if zip_bytes
-              zip_path = optimizations_dir.join("project_#{@project.id}.zip")
-              File.binwrite(zip_path, zip_bytes)
-            end
-          end
+          zip_bytes = zip_part&.body&.decoded
           parsed_ok = true
         end
       rescue LoadError, StandardError => e
@@ -645,10 +634,7 @@ class ProjectsController < ApplicationController
                 zip_body = part.split("\r\n\r\n", 2).last
                 if zip_body.present?
                   # Remove trailing boundary markers
-                  zip_body = zip_body.sub(/\r?\n--\z/, '')
-                  zip_path = optimizations_dir.join("project_#{@project.id}.zip")
-                  File.binwrite(zip_path, zip_body)
-                  Rails.logger.info "manage_response: ZIP guardado vía parseo manual"
+                  zip_bytes = zip_body.sub(/\r?\n--\z/, '')
                 end
               end
             end
@@ -660,23 +646,16 @@ class ProjectsController < ApplicationController
         end
       end
 
-      # Persist JSON summary in @optimizer_summary for use in confirm_optimization view
+      # Persist the parsed JSON result for create_pending_optimization!
       begin
-        @optimizer_summary = json_text.present? ? JSON.parse(json_text) : nil
+        @optimizer_result = json_text.present? ? JSON.parse(json_text) : nil
       rescue JSON::ParserError => e
         Rails.logger.warn "No se pudo parsear JSON de resumen: #{e.message}"
-        @optimizer_summary = nil # guardar texto crudo como último recurso
+        @optimizer_result = nil
       end
 
-      # Guardar los datos de optimización en archivo JSON temporal
-      if @optimizer_summary
-        optimizations_dir = Rails.root.join("tmp", "optimizations")
-        FileUtils.mkdir_p(optimizations_dir) unless Dir.exist?(optimizations_dir)
-        json_path = optimizations_dir.join("project_#{@project.id}_summary.json")
-        File.write(json_path, JSON.pretty_generate(@optimizer_summary))
-      else
-        @optimization_failed = true
-      end
+      @optimizer_zip_bytes = zip_bytes
+      @optimization_failed = @optimizer_result.nil? || @optimizer_zip_bytes.nil?
 
       return
     else
@@ -688,17 +667,146 @@ class ProjectsController < ApplicationController
     @optimization_failed = true
   end
 
-  # Private methods for scraps creation post optimization
-  def create_scraps(new_scraps_data)
-    new_scraps_data.each do |scrap_data|
-      Scrap.create!(
-        ref_number: define_number_ref(scrap_data['glass_type'], scrap_data['thickness'], scrap_data['color']),
-        width: scrap_data['width'],
-        height: scrap_data['height'],
-        thickness: scrap_data['thickness'],
-        scrap_type: scrap_data['glass_type'],
-        color: scrap_data['color'],
-        input_work: @project.name
+  # Builds the Optimization + reservations (scraps & glassplate usages) for a
+  # successful optimizer response, in a single transaction. Locks every
+  # glassplate and scrap involved and verifies they are still available
+  # before reserving anything: if something is no longer available, the
+  # whole thing is rolled back and the caller must ask the user to
+  # re-optimize.
+  def create_pending_optimization!(result, zip_bytes, project_ids)
+    new_scraps_data = result['new_scraps'] || result[:new_scraps] || {}
+    new_scraps_data = new_scraps_data.is_a?(Hash) ? new_scraps_data.values : Array(new_scraps_data)
+
+    consumed_scrap_ids = Array(
+      result['deleted_scrap'] || result['deleted_scraps'] || result[:deleted_scrap] || result[:deleted_scraps]
+    ).map(&:to_i)
+
+    plate_usage_counts = Array(result['deleted_stock'] || result[:deleted_stock]).map(&:to_i).tally
+
+    ActiveRecord::Base.transaction do
+      # Lock and verify glassplate availability first.
+      plate_usage_counts.each do |glassplate_id, needed_qty|
+        glassplate = Glassplate.lock.find_by(id: glassplate_id)
+        if glassplate.nil? || glassplate.available_quantity < needed_qty
+          raise OptimizationUnavailableError, "El stock utilizado ya no está disponible. Vuelva a optimizar."
+        end
+      end
+
+      # Lock and verify the scraps the optimizer consumed are still free.
+      scraps_to_consume = consumed_scrap_ids.map do |scrap_id|
+        scrap = Scrap.lock.find_by(id: scrap_id)
+        if scrap.nil? || scrap.optimization_src_id.present? || scrap.optimization_dst_id.present?
+          raise OptimizationUnavailableError, "Alguno de los retazos utilizados ya no está disponible. Vuelva a optimizar."
+        end
+        scrap
+      end
+
+      optimization = Optimization.create!(status: "pendiente", plans_zip: zip_bytes)
+
+      Project.where(id: project_ids).update_all(
+        optimization_id: optimization.id,
+        status: Project::AWAITING_ACCEPTANCE,
+        updated_at: Time.current
+      )
+
+      new_scraps_data.each do |scrap_data|
+        Scrap.create!(
+          width: scrap_data['width'],
+          height: scrap_data['height'],
+          thickness: scrap_data['thickness'],
+          scrap_type: scrap_data['glass_type'],
+          color: scrap_data['color'],
+          input_work: @project.name,
+          optimization_src_id: optimization.id
+        )
+      end
+
+      scraps_to_consume.each do |scrap|
+        scrap.update!(optimization_dst_id: optimization.id)
+      end
+
+      plate_usage_counts.each do |glassplate_id, qty|
+        OptimizationPlateUsage.create!(optimization: optimization, glassplate_id: glassplate_id, quantity: qty)
+      end
+    end
+  end
+
+  # Confirms a project's pending optimization: destroys the consumed scraps,
+  # assigns ref_numbers to the newly created ones, decrements glassplate
+  # quantities (never deleting the row) and marks the optimization/projects
+  # as done. Everything happens with row locks inside a single transaction.
+  def confirm_optimization_for_project!(project)
+    optimization_id = project.optimization_id
+    raise OptimizationStateError, "Este proyecto no tiene una optimización pendiente." if optimization_id.nil?
+
+    ActiveRecord::Base.transaction do
+      optimization = Optimization.without_zip.lock.find(optimization_id)
+      unless optimization.status == "pendiente"
+        raise OptimizationStateError, "Esta optimización ya fue procesada."
+      end
+
+      # Mark confirmed first so it stops counting as "pendiente" for any
+      # reserved_quantity/available_quantity computation.
+      optimization.update!(status: "confirmada")
+
+      # Consumed scraps: bypass the reserved-scrap destroy protection by
+      # explicitly clearing optimization_dst_id first, then destroy.
+      Scrap.lock.where(optimization_dst_id: optimization.id).find_each do |scrap|
+        scrap.update_columns(optimization_dst_id: nil)
+        scrap.destroy!
+      end
+
+      # Newly created scraps: assign their permanent ref_number now and
+      # release them from "pending creation" into available stock.
+      Scrap.lock.where(optimization_src_id: optimization.id).find_each do |scrap|
+        scrap.update!(
+          ref_number: define_number_ref(scrap.scrap_type, scrap.thickness, scrap.color),
+          optimization_src_id: nil
+        )
+      end
+
+      # Decrement reserved glassplate quantities. The row is never destroyed,
+      # even if it reaches zero.
+      OptimizationPlateUsage.where(optimization_id: optimization.id).find_each do |usage|
+        glassplate = Glassplate.lock.find(usage.glassplate_id)
+        glassplate.update!(quantity: [ glassplate.quantity - usage.quantity, 0 ].max)
+      end
+
+      Project.where(optimization_id: optimization.id).update_all(
+        status: Project::COMPLETED,
+        date_of_optimization: Date.today,
+        updated_at: Time.current
+      )
+    end
+  end
+
+  # Cancels a project's pending optimization, releasing every reservation:
+  # discards the scraps it was about to create, frees the scraps it was
+  # about to consume, deletes its plate usages and resets its projects.
+  def cancel_optimization_for_project!(project)
+    optimization_id = project.optimization_id
+    raise OptimizationStateError, "Este proyecto no tiene una optimización pendiente." if optimization_id.nil?
+
+    ActiveRecord::Base.transaction do
+      optimization = Optimization.without_zip.lock.find(optimization_id)
+      unless optimization.status == "pendiente"
+        raise OptimizationStateError, "Solo se pueden cancelar optimizaciones pendientes."
+      end
+
+      Scrap.lock.where(optimization_src_id: optimization.id).destroy_all
+
+      Scrap.lock.where(optimization_dst_id: optimization.id).find_each do |scrap|
+        scrap.update!(optimization_dst_id: nil)
+      end
+
+      OptimizationPlateUsage.where(optimization_id: optimization.id).destroy_all
+
+      optimization.update!(status: "cancelada")
+
+      Project.where(optimization_id: optimization.id).update_all(
+        status: Project::PENDING,
+        optimization_id: nil,
+        updated_at: Time.current
       )
     end
   end
@@ -710,10 +818,18 @@ class ProjectsController < ApplicationController
     end
   end
 
+  # The optimizer lists a plate row id once per plate it used ("Plancha_<id>_<n>"),
+  # so a row with quantity 10 and one plate used comes back once. Discount only
+  # what was used; never destroy the row, even when quantity reaches 0.
   def delete_used_stock(used_stock_data)
-    for stock_data in used_stock_data
-      glassplate = Glassplate.find_by(id: stock_data)
-      glassplate.destroy if glassplate
+    Array(used_stock_data).map(&:to_s).tally.each do |plate_id, used|
+      glassplate = Glassplate.find_by(id: plate_id)
+      next unless glassplate
+
+      glassplate.with_lock do
+        remaining = [ glassplate.quantity.to_i - used, 0 ].max
+        glassplate.update!(quantity: remaining)
+      end
     end
   end
 

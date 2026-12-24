@@ -11,8 +11,10 @@ class Scrap < ApplicationRecord
   scope :reserved, -> { where.not(optimization_dst_id: nil) }
   scope :pending_creation, -> { where.not(optimization_src_id: nil) }
 
-  # ref_number validation
-  validates :ref_number, presence: true
+  # ref_number validation — assigned only on optimization confirm, so scraps
+  # pending creation by a not-yet-confirmed optimization (optimization_src_id
+  # present) don't have one yet.
+  validates :ref_number, presence: true, unless: -> { optimization_src_id.present? }
 
   # Color validation
   validates :color, presence: true

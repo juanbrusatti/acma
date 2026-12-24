@@ -2,6 +2,12 @@
   <div class="mb-6">
     <h1 class="text-3xl lg:text-4xl font-bold mb-4">Confirmar Optimización</h1>
     <h2 class="text-xl text-gray-700 mb-4">Proyecto: <%= @project.name %></h2>
+    <% if @optimization_projects.count > 1 %>
+      <p class="text-sm text-gray-600">
+        Optimizada en conjunto con:
+        <%= @optimization_projects.excluding(@project).map(&:name).join(", ") %>
+      </p>
+    <% end %>
   </div>
 
   <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6">
@@ -16,6 +22,7 @@
         <div class="mt-2 text-sm text-yellow-700">
           <p>Descargue y revise el archivo .zip . Una vez confirmada la optimización se eliminarán las piezas del stock y sobrantes que esta utilice y se crearán nuevos sobrantes en base a los cortes marcados.</p>
           <p class="mt-2">Puede editar estos sobrantes en <strong>Stock → Sobrantes</strong></p>
+          <p class="mt-2">Mientras no se confirme ni se cancele, esta optimización queda <strong>pendiente de aceptación</strong> y puede revisarla más tarde.</p>
         </div>
       </div>
     </div>
@@ -32,13 +39,102 @@
     <% end %>
   </div>
 
+  <% if @optimization_projects.any? %>
+    <div class="mb-6">
+      <h3 class="text-lg font-semibold text-gray-800 mb-2">Obras incluidas</h3>
+      <ul class="list-disc list-inside text-sm text-gray-700">
+        <% @optimization_projects.each do |project| %>
+          <li><%= project.name %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <% if @plate_usages.any? %>
+    <div class="mb-6">
+      <h3 class="text-lg font-semibold text-gray-800 mb-2">Planchas de stock a utilizar</h3>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm border border-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-3 py-2 text-left font-medium text-gray-600">Vidrio</th>
+              <th class="px-3 py-2 text-left font-medium text-gray-600">Medidas</th>
+              <th class="px-3 py-2 text-left font-medium text-gray-600">Cantidad a usar</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @plate_usages.each do |usage| %>
+              <tr class="border-t border-gray-100">
+                <td class="px-3 py-2"><%= usage.glassplate.full_description %></td>
+                <td class="px-3 py-2"><%= usage.glassplate.width %> x <%= usage.glassplate.height %></td>
+                <td class="px-3 py-2"><%= usage.quantity %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% end %>
+
+  <% if @consumed_scraps.any? %>
+    <div class="mb-6">
+      <h3 class="text-lg font-semibold text-gray-800 mb-2">Sobrantes a utilizar</h3>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm border border-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-3 py-2 text-left font-medium text-gray-600">Referencia</th>
+              <th class="px-3 py-2 text-left font-medium text-gray-600">Vidrio</th>
+              <th class="px-3 py-2 text-left font-medium text-gray-600">Medidas</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @consumed_scraps.each do |scrap| %>
+              <tr class="border-t border-gray-100">
+                <td class="px-3 py-2">#<%= scrap.ref_number %></td>
+                <td class="px-3 py-2"><%= scrap.scrap_type %> <%= scrap.thickness %> - <%= scrap.color %></td>
+                <td class="px-3 py-2"><%= scrap.width %> x <%= scrap.height %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% end %>
+
+  <% if @new_scraps.any? %>
+    <div class="mb-6">
+      <h3 class="text-lg font-semibold text-gray-800 mb-2">Sobrantes nuevos a generar</h3>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm border border-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-3 py-2 text-left font-medium text-gray-600">Vidrio</th>
+              <th class="px-3 py-2 text-left font-medium text-gray-600">Medidas</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @new_scraps.each do |scrap| %>
+              <tr class="border-t border-gray-100">
+                <td class="px-3 py-2"><%= scrap.scrap_type %> <%= scrap.thickness %> - <%= scrap.color %></td>
+                <td class="px-3 py-2"><%= scrap.width %> x <%= scrap.height %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-xs text-gray-500 mt-2">Los números de referencia se asignarán al confirmar la optimización.</p>
+    </div>
+  <% end %>
+
   <div class="flex flex-col sm:flex-row gap-4 justify-end">
     <%= link_to cancel_optimize_project_path(@project),
-                class: "inline-flex justify-center items-center px-6 py-3 border border-gray-300 rounded-md shadow-sm text-base font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500" do %>
+                class: "inline-flex justify-center items-center px-6 py-3 border border-gray-300 rounded-md shadow-sm text-base font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500",
+                data: { turbo_confirm: "¿Está seguro de cancelar esta optimización? Se liberarán las reservas de stock y sobrantes." } do %>
       Cancelar
     <% end %>
 
-    <%= button_to accept_optimize_project_path(@project, project_ids: params[:project_ids]),
+    <%= button_to accept_optimize_project_path(@project),
                   method: :post,
                   class: "inline-flex justify-center items-center px-6 py-3 border border-transparent rounded-md shadow-sm text-base font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500",
                   data: { turbo_confirm: "¿Está seguro de confirmar la optimización? Se actualizará el stock y los sobrantes." } do %>
