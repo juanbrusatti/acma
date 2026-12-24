@@ -7,6 +7,18 @@ class Project < ApplicationRecord
 
   STATUSES = [PENDING, IN_PROGRESS, AWAITING_ACCEPTANCE, COMPLETED].freeze
 
+  # Statuses a human can pick from manual selectors (status dropdown on the
+  # show page, etc). AWAITING_ACCEPTANCE is system-managed only: it's set by
+  # the optimization flow (see ProjectsController#create_pending_optimization!)
+  # and must never appear as a manual option. It still belongs to STATUSES
+  # (used for validation, the index filter and styling).
+  MANUALLY_SELECTABLE_STATUSES = [PENDING, IN_PROGRESS, COMPLETED].freeze
+
+  # Glasscutting/Dvh attributes that don't count as a "glass change" for
+  # optimization-protection purposes (see #glass_change?). Price is
+  # recalculated independently of what was actually cut.
+  GLASS_CHANGE_IGNORED_ATTRIBUTES = %w[price].freeze
+
   # Presentation config per status: color name, badge classes (with/without border),
   # text color class and icon path, consumed by Project#status_color, ProjectsHelper,
   # DashboardHelper::STATUS_BADGE_CLASSES and the status_badge partial.
@@ -50,6 +62,16 @@ class Project < ApplicationRecord
   accepts_nested_attributes_for :glasscuttings, allow_destroy: true
   accepts_nested_attributes_for :dvhs, allow_destroy: true
 
+  # Request-scoped flag (not persisted): set by ProjectsController#update when
+  # the submitted form explicitly confirms cancelling the project's pending
+  # optimization in order to proceed with a glass edit. See
+  # #require_confirmation_for_glass_change_while_pending.
+  attr_accessor :confirm_optimization_cancel
+
+  def confirm_optimization_cancel?
+    ActiveModel::Type::Boolean.new.cast(confirm_optimization_cancel)
+  end
+
   # Validations
   validates :name, presence: { message: "El nombre del proyecto no puede estar en blanco", full_message: false }, length: { maximum: 100, message: "no puede tener más de %{count} caracteres", full_message: false }
   validates :phone, presence: { message: "El teléfono no puede estar en blanco", full_message: false }
@@ -60,6 +82,15 @@ class Project < ApplicationRecord
   }
   # validates :delivery_date, presence: true, comparison: { greater_than: -> { Date.current } }, if: -> { status == "Pendiente" }
 
+  # Stage 4 protection rules (see .kb/decisions/optimization-pending-system-design.md):
+  # editing/deleting a project must not silently desync it from its
+  # optimization's reserved stock. Manually forcing status to
+  # AWAITING_ACCEPTANCE is rejected at the controller level instead (the
+  # model itself allows that status value - see test/models/project_test.rb).
+  validate :lock_status_while_optimization_pending
+  validate :lock_glass_while_optimization_confirmed
+  validate :require_confirmation_for_glass_change_while_pending
+
   # Scopes for filtering projects by status and dates
   scope :active, -> { where(status: IN_PROGRESS) }
   scope :completed, -> { where(status: COMPLETED) }
@@ -69,6 +100,53 @@ class Project < ApplicationRecord
   scope :upcoming, -> { where("delivery_date >= ?", Date.current) }
 
   # Instance methods
+
+  # True when this project's optimization (if any) is still "pendiente"
+  # (reserved but not confirmed). Queries the Optimization row fresh every
+  # time (never memoized) because within a single request this can flip
+  # mid-flight - e.g. ProjectsController#update cancels the optimization
+  # and then saves the same Project instance.
+  def pending_optimization?
+    optimization_status == "pendiente"
+  end
+
+  # True when this project's optimization has already been confirmed:
+  # stock was consumed, so the glass that was cut can no longer be edited
+  # without losing consistency with what's already deducted from stock.
+  def confirmed_optimization?
+    optimization_status == "confirmada"
+  end
+
+  # Names of the other projects that share this project's optimization
+  # (i.e. were optimized together in the same batch). Empty when this
+  # project has no optimization or was optimized alone.
+  def co_optimized_project_names
+    return [] if optimization_id.blank?
+    self.class.where(optimization_id: optimization_id).where.not(id: id).pluck(:name)
+  end
+
+  # Warning shown (in the edit form banner and the JS pre-submit confirm
+  # dialog) and used as the validation error when a glass edit on a pending
+  # optimization isn't confirmed. Names every other project batched into the
+  # same optimization, since cancelling it cancels all of them.
+  def pending_optimization_edit_warning
+    message = "Si desea modificar la obra, la optimización que está pendiente de aceptación se va a cancelar y los retazos/planchas utilizados van a ser devueltos al stock."
+    other_names = co_optimized_project_names
+    if other_names.any?
+      message += " Tenga en cuenta que las obras #{other_names.join(', ')} estaban optimizadas en conjunto con esta obra, por lo tanto esas optimizaciones también se van a cancelar y deberá volver a optimizar."
+    end
+    message
+  end
+
+  # Whether the in-memory glasscuttings/dvhs state - after assign_attributes,
+  # before save - differs from what's persisted in a way that matters for
+  # stock consistency: a new row, a row marked for destruction, or any
+  # attribute change other than price (see GLASS_CHANGE_IGNORED_ATTRIBUTES).
+  def glass_change?
+    (glasscuttings.to_a + dvhs.to_a).any? do |record|
+      record.new_record? || record.marked_for_destruction? || glass_record_changed?(record)
+    end
+  end
 
   # Check if project is overdue (delivery date passed and not completed)
   def overdue?
@@ -192,6 +270,51 @@ class Project < ApplicationRecord
 
     # Measurements must be less than 1800x500 (in any orientation)
     (width < 1800 && height < 500) || (width < 500 && height < 1800)
+  end
+
+  # Current status of this project's optimization, or nil when it has none.
+  # Always queried fresh (see #pending_optimization?). Uses Optimization's
+  # without_zip scope so the (potentially large) plans_zip blob is never
+  # loaded just to read a status column.
+  def optimization_status
+    return nil if optimization_id.blank?
+    Optimization.without_zip.where(id: optimization_id).pick(:status)
+  end
+
+  def glass_record_changed?(record)
+    (record.changed - GLASS_CHANGE_IGNORED_ATTRIBUTES).any?
+  end
+
+  # An existing project's status cannot be changed manually while its
+  # optimization is still pending - it must stay in that status until the
+  # optimization is confirmed or cancelled. Skipped for new records so
+  # creating/seeding a project directly in this state (system flows,
+  # fixtures, tests) is unaffected.
+  def lock_status_while_optimization_pending
+    return if new_record?
+    return unless status_changed? && pending_optimization?
+
+    errors.add(:base, "No se puede cambiar el estado de una obra con una optimización pendiente de aceptación. Confirme o cancele la optimización primero.")
+  end
+
+  # Once an optimization is confirmed, the stock it consumed is already
+  # deducted - editing the glass afterwards would desync the obra from what
+  # was actually cut. Non-glass fields (name, phone, status, etc.) remain
+  # editable.
+  def lock_glass_while_optimization_confirmed
+    return unless confirmed_optimization? && glass_change?
+
+    errors.add(:base, "No se pueden modificar los vidrios de una obra con una optimización confirmada, ya que se perdería la consistencia con el stock ya consumido.")
+  end
+
+  # Editing the glass of a project with a pending optimization cancels that
+  # optimization (and releases its reservations), so it requires explicit
+  # confirmation (ProjectsController#update sets #confirm_optimization_cancel
+  # from the confirm_optimization_cancel param before assigning attributes).
+  def require_confirmation_for_glass_change_while_pending
+    return unless pending_optimization? && glass_change? && !confirm_optimization_cancel?
+
+    errors.add(:base, pending_optimization_edit_warning)
   end
 
 end

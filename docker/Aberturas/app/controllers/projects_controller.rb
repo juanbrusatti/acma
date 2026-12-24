@@ -77,7 +77,37 @@ class ProjectsController < ApplicationController
     Rails.logger.info "Glasscuttings attributes: #{params[:project][:glasscuttings_attributes]}"
     Rails.logger.info "DVHs attributes: #{params[:project][:dvhs_attributes]}"
 
-    if @project.update(project_params)
+    # "Pendiente de aceptación" is set exclusively by the optimization flow
+    # (create_pending_optimization!, via update_all - never through this
+    # action). Reject it here before touching anything else.
+    if params[:project][:status] == Project::AWAITING_ACCEPTANCE
+      @project.errors.add(:base, "El estado \"#{Project::AWAITING_ACCEPTANCE}\" lo asigna el sistema automáticamente al generar una optimización; no se puede seleccionar manualmente.")
+      saved = false
+    else
+      @project.confirm_optimization_cancel = params[:confirm_optimization_cancel]
+      @project.assign_attributes(project_params)
+
+      if @project.pending_optimization? && @project.glass_change? && @project.confirm_optimization_cancel?
+        # Glass is actually changing on a project with a pending optimization,
+        # and the user explicitly confirmed cancelling it: cancel + save in a
+        # single transaction, so a failed save rolls back the cancellation too.
+        saved = false
+        begin
+          ActiveRecord::Base.transaction do
+            cancel_optimization_for_project!(@project)
+            saved = @project.save
+            raise ActiveRecord::Rollback unless saved
+          end
+        rescue OptimizationStateError => e
+          @project.errors.add(:base, e.message)
+          saved = false
+        end
+      else
+        saved = @project.save
+      end
+    end
+
+    if saved
       Rails.logger.info "Project updated successfully"
       respond_to do |format|
         format.html { redirect_to projects_path, notice: "Proyecto actualizado exitosamente." }
@@ -118,7 +148,29 @@ class ProjectsController < ApplicationController
 
   def destroy
     @project = Project.find(params[:id])
-    @project.destroy
+
+    if @project.pending_optimization?
+      unless ActiveModel::Type::Boolean.new.cast(params[:confirm_optimization_cancel])
+        redirect_to project_path(@project), alert: destroy_pending_optimization_warning(@project)
+        return
+      end
+
+      begin
+        ActiveRecord::Base.transaction do
+          cancel_optimization_for_project!(@project)
+          @project.destroy!
+        end
+      rescue OptimizationStateError => e
+        redirect_to project_path(@project), alert: e.message
+        return
+      end
+    else
+      # No pending optimization to protect: a confirmed optimization's stock
+      # was already consumed and is never touched on delete (see stage 4
+      # design notes); a project with no optimization has nothing to cancel.
+      @project.destroy
+    end
+
     redirect_to projects_path, notice: "Proyecto eliminado exitosamente."
   end
 
@@ -809,6 +861,19 @@ class ProjectsController < ApplicationController
         updated_at: Time.current
       )
     end
+  end
+
+  # Warning shown (and required to be confirmed via confirm_optimization_cancel)
+  # before deleting a project whose optimization is still pending: deleting it
+  # cancels the whole optimization, including every other project it was
+  # batched with.
+  def destroy_pending_optimization_warning(project)
+    message = "Si elimina esta obra, la optimización que está pendiente de aceptación se va a cancelar y los retazos/planchas utilizados van a ser devueltos al stock."
+    other_names = project.co_optimized_project_names
+    if other_names.any?
+      message += " Tenga en cuenta que las obras #{other_names.join(', ')} estaban optimizadas en conjunto con esta obra, por lo tanto esas optimizaciones también se van a cancelar y deberá volver a optimizar."
+    end
+    message
   end
 
   def delete_used_scraps(used_scraps_data)

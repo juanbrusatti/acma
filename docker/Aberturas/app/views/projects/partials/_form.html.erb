@@ -1,13 +1,27 @@
   <%# Use the correct URL and method for new or existing projects %>
-  <%= form_with(model: @project, 
-                url: @project.persisted? ? project_path(@project) : projects_path, 
-                method: @project.persisted? ? :patch : :post, 
-                local: true, 
-                id: "project-form") do |f| %>
+  <%= form_with(model: @project,
+                url: @project.persisted? ? project_path(@project) : projects_path,
+                method: @project.persisted? ? :patch : :post,
+                local: true,
+                id: "project-form",
+                data: (@project.persisted? && @project.pending_optimization? ? { pending_optimization_warning: @project.pending_optimization_edit_warning } : {})) do |f| %>
 
     <% if @project.persisted? %>
       <%= hidden_field_tag :project_id, @project.id %>
       <%= hidden_field_tag :_method, 'patch' %>
+    <% end %>
+
+    <% if @project.persisted? && @project.pending_optimization? %>
+      <%= hidden_field_tag :confirm_optimization_cancel, "0", id: "confirm-optimization-cancel-input" %>
+      <div class="mb-6 p-4 bg-orange-50 border-l-4 border-orange-400 text-sm text-orange-800 rounded">
+        Esta obra tiene una optimización <strong>pendiente de aceptación</strong>. Si modifica los vidrios (DVH o vidrios simples), esa optimización se cancelará y el stock reservado volverá a estar disponible<% other = @project.co_optimized_project_names %><% if other.any? %>, junto con las optimizaciones de <%= other.join(', ') %><% end %>. Se le pedirá confirmación antes de guardar.
+      </div>
+    <% end %>
+
+    <% if @project.persisted? && @project.confirmed_optimization? %>
+      <div class="mb-6 p-4 bg-gray-100 border-l-4 border-gray-400 text-sm text-gray-700 rounded">
+        Esta obra ya tiene una optimización <strong>confirmada</strong>: el stock que utilizó ya fue consumido, por lo que los vidrios (DVH y vidrios simples) no se pueden modificar. Solo se pueden editar los datos generales de la obra.
+      </div>
     <% end %>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">

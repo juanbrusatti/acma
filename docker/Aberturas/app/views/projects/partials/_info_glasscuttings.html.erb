@@ -33,12 +33,12 @@
                 <td class="px-4 py-2 text-center"><%= format_argentine_currency(glasscutting.price, unit: "$", precision: 2) %></td>
                 <td class="px-4 py-2 text-center">
                   <div class="flex space-x-1 justify-center">
-                    <button type="button" class="edit-glasscutting bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600" 
-                            data-id="<%= glasscutting.id %>">
+                    <button type="button" class="edit-glasscutting bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                            data-id="<%= glasscutting.id %>" <%= 'disabled' if @project.confirmed_optimization? %>>
                       Editar
                     </button>
-                    <button type="button" class="delete-glasscutting bg-red-500 text-white px-2 py-1 rounded text-xs hover:bg-red-600" 
-                            data-id="<%= glasscutting.id %>">
+                    <button type="button" class="delete-glasscutting bg-red-500 text-white px-2 py-1 rounded text-xs hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                            data-id="<%= glasscutting.id %>" <%= 'disabled' if @project.confirmed_optimization? %>>
                       Eliminar
                     </button>
                   </div>
@@ -71,7 +71,7 @@
 
     <!-- Button to trigger creation of new glasscutting entry form -->
     <div class="mt-4">
-      <%= button_tag "Agregar vidrio simple", type: "button", id: "add-glasscutting", class: "bg-black text-white px-4 py-2 rounded hover:bg-gray-800 transition-colors" %>
+      <%= button_tag "Agregar vidrio simple", type: "button", id: "add-glasscutting", disabled: @project.confirmed_optimization?, class: "bg-black text-white px-4 py-2 rounded hover:bg-gray-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed" %>
     </div>
 </div>
 
