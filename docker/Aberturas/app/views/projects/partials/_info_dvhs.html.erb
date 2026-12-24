@@ -35,12 +35,12 @@
                 <td class="px-4 py-2 text-center"><%= format_argentine_currency(dvh.price, unit: "$", precision: 2) %></td>
                 <td class="px-4 py-2 text-center">
                   <div class="flex space-x-1 justify-center">
-                    <button type="button" class="edit-dvh bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600" 
-                            data-id="<%= dvh.id %>">
+                    <button type="button" class="edit-dvh bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                            data-id="<%= dvh.id %>" <%= 'disabled' if @project.confirmed_optimization? %>>
                       Editar
                     </button>
-                    <button type="button" class="delete-dvh bg-red-500 text-white px-2 py-1 rounded text-xs hover:bg-red-600" 
-                            data-id="<%= dvh.id %>">
+                    <button type="button" class="delete-dvh bg-red-500 text-white px-2 py-1 rounded text-xs hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                            data-id="<%= dvh.id %>" <%= 'disabled' if @project.confirmed_optimization? %>>
                       Eliminar
                     </button>
                   </div>
@@ -76,7 +76,7 @@
 
     <!-- Button to trigger creation of new DVH entry form -->
     <div class="mt-4">
-      <%= button_tag "Agregar DVH", type: "button", id: "add-dvh", class: "bg-black text-white px-4 py-2 rounded hover:bg-gray-800 transition-colors" %>
+      <%= button_tag "Agregar DVH", type: "button", id: "add-dvh", disabled: @project.confirmed_optimization?, class: "bg-black text-white px-4 py-2 rounded hover:bg-gray-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed" %>
     </div>
 </div>
 

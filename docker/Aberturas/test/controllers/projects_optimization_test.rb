@@ -87,6 +87,22 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     }.merge(attrs))
   end
 
+  def build_glasscutting(project, attrs = {})
+    project.glasscuttings.create!({
+      typology: "V1", glass_type: "LAM", thickness: "3+3", color: "INC",
+      height: 500, width: 500, type_opening: "PVC", price: 100
+    }.merge(attrs))
+  end
+
+  def build_dvh(project, attrs = {})
+    project.dvhs.create!({
+      typology: "D1", innertube: 6, height: 500, width: 500, type_opening: "PVC",
+      glasscutting1_type: "LAM", glasscutting1_thickness: "3+3", glasscutting1_color: "INC",
+      glasscutting2_type: "LAM", glasscutting2_thickness: "3+3", glasscutting2_color: "INC",
+      price: 100
+    }.merge(attrs))
+  end
+
   setup do
     @project = build_project
   end
@@ -531,5 +547,209 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     assert_equal Project::COMPLETED, @project.status
     assert_equal 4, plate.reload.quantity
     assert_equal "confirmada", Optimization.find(second_optimization_id).status
+  end
+
+  # --- update: stage 4 optimization protection ---
+
+  test "update without confirmation blocks a glass edit on a project with a pending optimization" do
+    setup = setup_pending_optimization
+    other = build_project(name: "Obra Hermana", optimization_id: setup[:optimization].id, status: Project::AWAITING_ACCEPTANCE)
+    cut = build_glasscutting(@project)
+
+    patch project_url(@project), params: {
+      project: {
+        name: @project.name,
+        phone: @project.phone,
+        glasscuttings_attributes: { "0" => { id: cut.id, width: 999 } }
+      }
+    }
+
+    assert_redirected_to new_project_path(project_id: @project.id)
+    assert_match "Obra Hermana", flash[:alert]
+    assert_match "se va a cancelar", flash[:alert]
+
+    assert_equal 500, cut.reload.width
+    assert_equal "pendiente", setup[:optimization].reload.status
+    @project.reload
+    other.reload
+    assert_equal setup[:optimization].id, @project.optimization_id
+    assert_equal setup[:optimization].id, other.optimization_id
+  end
+
+  test "update with confirmation cancels the optimization for the whole group and saves the glass edit" do
+    setup = setup_pending_optimization
+    other = build_project(name: "Obra Hermana", optimization_id: setup[:optimization].id, status: Project::AWAITING_ACCEPTANCE)
+    cut = build_glasscutting(@project)
+
+    patch project_url(@project), params: {
+      confirm_optimization_cancel: "1",
+      project: {
+        name: @project.name,
+        phone: @project.phone,
+        glasscuttings_attributes: { "0" => { id: cut.id, width: 999 } }
+      }
+    }
+
+    assert_redirected_to projects_path
+
+    assert_equal 999, cut.reload.width
+    assert_equal "cancelada", setup[:optimization].reload.status
+
+    @project.reload
+    other.reload
+    assert_nil @project.optimization_id
+    assert_equal Project::PENDING, @project.status
+    assert_nil other.optimization_id
+    assert_equal Project::PENDING, other.status
+
+    assert_not Scrap.exists?(setup[:new_scrap].id)
+    assert_nil setup[:consumed_scrap].reload.optimization_dst_id
+    assert_equal 0, OptimizationPlateUsage.where(optimization_id: setup[:optimization].id).count
+  end
+
+  test "update with confirmation rolls back the optimization cancellation when the save fails" do
+    setup = setup_pending_optimization
+    cut = build_glasscutting(@project)
+
+    patch project_url(@project), params: {
+      confirm_optimization_cancel: "1",
+      project: {
+        name: "",
+        phone: @project.phone,
+        glasscuttings_attributes: { "0" => { id: cut.id, width: 999 } }
+      }
+    }
+
+    assert_redirected_to new_project_path(project_id: @project.id)
+
+    assert_equal 500, cut.reload.width
+    assert_equal "pendiente", setup[:optimization].reload.status
+    @project.reload
+    assert_equal setup[:optimization].id, @project.optimization_id
+    assert_equal Project::AWAITING_ACCEPTANCE, @project.status
+    assert Scrap.exists?(setup[:new_scrap].id)
+    assert_equal setup[:optimization].id, setup[:consumed_scrap].reload.optimization_dst_id
+  end
+
+  test "update with a non-glass edit on a pending project does not cancel the optimization" do
+    setup = setup_pending_optimization
+    build_glasscutting(@project)
+
+    patch project_url(@project), params: {
+      project: { name: "Nuevo nombre", phone: @project.phone }
+    }
+
+    assert_redirected_to projects_path
+    @project.reload
+    assert_equal "Nuevo nombre", @project.name
+    assert_equal setup[:optimization].id, @project.optimization_id
+    assert_equal "pendiente", setup[:optimization].reload.status
+  end
+
+  test "update rejects a glass edit on a project with a confirmed optimization" do
+    optimization = Optimization.create!(status: "confirmada")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED)
+    cut = build_glasscutting(@project)
+
+    patch project_url(@project), params: {
+      project: {
+        name: @project.name,
+        phone: @project.phone,
+        glasscuttings_attributes: { "0" => { id: cut.id, width: 999 } }
+      }
+    }
+
+    assert_redirected_to new_project_path(project_id: @project.id)
+    assert_match "optimización confirmada", flash[:alert]
+    assert_equal 500, cut.reload.width
+  end
+
+  test "update still allows editing non-glass fields and status on a project with a confirmed optimization" do
+    optimization = Optimization.create!(status: "confirmada")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED)
+
+    patch project_url(@project), params: {
+      project: { name: "Nombre actualizado", phone: @project.phone, status: Project::IN_PROGRESS }
+    }
+
+    assert_redirected_to projects_path
+    @project.reload
+    assert_equal "Nombre actualizado", @project.name
+    assert_equal Project::IN_PROGRESS, @project.status
+    assert_equal optimization.id, @project.optimization_id
+  end
+
+  test "update rejects manually setting status to Pendiente de aceptación" do
+    patch project_url(@project), params: {
+      project: { name: @project.name, phone: @project.phone, status: Project::AWAITING_ACCEPTANCE }
+    }
+
+    assert_redirected_to new_project_path(project_id: @project.id)
+    assert_match "asigna el sistema", flash[:alert]
+    @project.reload
+    assert_equal Project::PENDING, @project.status
+  end
+
+  test "update rejects changing status on a project with a pending optimization" do
+    optimization = Optimization.create!(status: "pendiente")
+    @project.update_columns(optimization_id: optimization.id, status: Project::AWAITING_ACCEPTANCE)
+
+    patch project_url(@project), params: {
+      project: { name: @project.name, phone: @project.phone, status: Project::IN_PROGRESS }
+    }
+
+    assert_redirected_to new_project_path(project_id: @project.id)
+    assert_match "optimización pendiente", flash[:alert]
+    @project.reload
+    assert_equal Project::AWAITING_ACCEPTANCE, @project.status
+  end
+
+  # --- destroy: stage 4 optimization protection ---
+
+  test "destroy without confirmation blocks deleting a project with a pending optimization" do
+    setup = setup_pending_optimization
+    other = build_project(name: "Obra Hermana", optimization_id: setup[:optimization].id, status: Project::AWAITING_ACCEPTANCE)
+
+    assert_no_difference("Project.count") do
+      delete project_url(@project)
+    end
+
+    assert_redirected_to project_path(@project)
+    assert_match "Obra Hermana", flash[:alert]
+    assert_equal "pendiente", setup[:optimization].reload.status
+    assert_equal setup[:optimization].id, other.reload.optimization_id
+  end
+
+  test "destroy with confirmation cancels the optimization for the whole group and deletes the project" do
+    setup = setup_pending_optimization
+    other = build_project(name: "Obra Hermana", optimization_id: setup[:optimization].id, status: Project::AWAITING_ACCEPTANCE)
+
+    assert_difference("Project.count", -1) do
+      delete project_url(@project), params: { confirm_optimization_cancel: "1" }
+    end
+
+    assert_redirected_to projects_path
+    assert_equal "cancelada", setup[:optimization].reload.status
+    other.reload
+    assert_nil other.optimization_id
+    assert_equal Project::PENDING, other.status
+    assert_not Project.exists?(@project.id)
+    assert_not Scrap.exists?(setup[:new_scrap].id)
+    assert_nil setup[:consumed_scrap].reload.optimization_dst_id
+  end
+
+  test "destroy is allowed without touching stock when the optimization is confirmed" do
+    optimization = Optimization.create!(status: "confirmada")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED)
+    plate = build_glassplate(quantity: 10)
+    OptimizationPlateUsage.create!(optimization: optimization, glassplate: plate, quantity: 3)
+
+    assert_difference("Project.count", -1) do
+      delete project_url(@project)
+    end
+
+    assert_redirected_to projects_path
+    assert_equal 10, plate.reload.quantity
+    assert_equal 1, OptimizationPlateUsage.where(optimization_id: optimization.id).count
   end
 end

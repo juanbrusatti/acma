@@ -51,11 +51,17 @@
   <div class="mb-4 flex items-center gap-2">
     <strong>Estado:</strong>
     <% badge_class = Project::STATUS_STYLES.dig(@project.status, :badge_class) || 'bg-gray-100 text-gray-500' %>
-    <select id="status-selector-direct" class="inline-block rounded-full px-3 py-1 text-xs font-semibold <%= badge_class %> shadow-sm border border-transparent whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer" data-project-id="<%= @project.id %>" data-status-badge-classes='<%= raw(Project::STATUS_STYLES.transform_values { |styles| styles[:badge_class] }.to_json) %>'>
-      <% Project::STATUSES.each do |status_option| %>
-        <option value="<%= status_option %>" <%= 'selected' if @project.status == status_option %>><%= status_option %></option>
-      <% end %>
-    </select>
+    <% if @project.pending_optimization? %>
+      <span class="inline-block rounded-full px-3 py-1 text-xs font-semibold <%= badge_class %> shadow-sm border border-transparent whitespace-nowrap" title="El estado lo gestiona el sistema mientras la optimización está pendiente de aceptación.">
+        <%= @project.status %>
+      </span>
+    <% else %>
+      <select id="status-selector-direct" class="inline-block rounded-full px-3 py-1 text-xs font-semibold <%= badge_class %> shadow-sm border border-transparent whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer" data-project-id="<%= @project.id %>" data-status-badge-classes='<%= raw(Project::STATUS_STYLES.transform_values { |styles| styles[:badge_class] }.to_json) %>'>
+        <% Project::MANUALLY_SELECTABLE_STATUSES.each do |status_option| %>
+          <option value="<%= status_option %>" <%= 'selected' if @project.status == status_option %>><%= status_option %></option>
+        <% end %>
+      </select>
+    <% end %>
   </div>
   <% if @project.date_of_optimization.present? && @project.status == Project::COMPLETED %>
     <p class="mb-2"><strong>Fecha de optimización:</strong> <span id="project-optimization-date-view"><%= @project.date_of_optimization.strftime('%Y-%m-%d') %></span></p>
