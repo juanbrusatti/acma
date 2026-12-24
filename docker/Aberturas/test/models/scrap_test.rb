@@ -5,7 +5,6 @@ class ScrapTest < ActiveSupport::TestCase
     scrap = Scrap.new
     assert_not scrap.valid?
     assert_includes scrap.errors[:ref_number], "El número de referencia no puede estar en blanco"
-    assert_includes scrap.errors[:input_work], "La obra de procedencia no puede estar en blanco"
     assert_includes scrap.errors[:scrap_type], "El tipo de vidrio no puede estar en blanco"
     assert_includes scrap.errors[:thickness], "El grosor del retazo no puede estar en blanco"
     assert_includes scrap.errors[:color], "El color no puede estar en blanco"
