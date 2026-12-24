@@ -1,13 +1,12 @@
 module DashboardHelper
   # === OPTIMIZED STATUS BADGE METHODS ===
   
-  # Cached status badge classes for better performance
-  STATUS_BADGE_CLASSES = {
-    'Terminado' => 'bg-green-100 text-green-700 border-green-200',
-    'En Proceso' => 'bg-blue-100 text-blue-700 border-blue-200',
-    'Pendiente' => 'bg-yellow-100 text-yellow-700 border-yellow-200',
+  # Cached status badge classes for better performance.
+  # Built from Project::STATUS_STYLES (single source of truth); 'Cancelado' is kept
+  # here as an extra entry since it is not part of Project::STATUSES.
+  STATUS_BADGE_CLASSES = Project::STATUS_STYLES.transform_values { |styles| styles[:dashboard_badge_class] }.merge(
     'Cancelado' => 'bg-red-100 text-red-700 border-red-200'
-  }.freeze
+  ).freeze
 
   def project_status_badge_class(status)
     STATUS_BADGE_CLASSES[status] || 'bg-gray-100 text-gray-500 border-gray-200'

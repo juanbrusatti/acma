@@ -534,11 +534,20 @@ class ProjectsController < ApplicationController
 
     # Agregar glassplates si el flag está activado
     if stock_flag
-        glassplates = Glassplate.all.sort_by { |gp| gp.width.to_f * gp.height.to_f }.map do |gp|
+        reserved_by_plate = OptimizationPlateUsage.joins(:optimization)
+                                                   .where(optimizations: { status: "pendiente" })
+                                                   .group(:glassplate_id)
+                                                   .sum(:quantity)
+
+        glassplates = Glassplate.all.sort_by { |gp| gp.width.to_f * gp.height.to_f }.filter_map do |gp|
+        available = [ gp.quantity.to_f - reserved_by_plate.fetch(gp.id, 0), 0 ].max.to_i
+        next if available.zero?
+
         gp.as_json.merge(
           color: gp.color,
           glass_type: gp.glass_type,
-          thickness: gp.thickness
+          thickness: gp.thickness,
+          quantity: available
         )
       end
       stock[:glassplates] = glassplates
@@ -546,7 +555,7 @@ class ProjectsController < ApplicationController
 
     # Agregar scraps si el flag está activado
     if scraps_flag
-      scraps = Scrap.all.map do |sc|
+      scraps = Scrap.available.map do |sc|
         sc.as_json.merge(
           color: sc.color,
           glass_type: sc.scrap_type,
