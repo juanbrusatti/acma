@@ -157,4 +157,66 @@ class GlassplateTest < ActiveSupport::TestCase
     
     assert glassplate.valid?
   end
+
+  # --- Reservation-aware quantity helpers ---
+
+  def build_glassplate(attrs = {})
+    Glassplate.create!({
+      glass_type: "LAM", thickness: "3+3", color: "INC", width: 100, height: 100, quantity: 10
+    }.merge(attrs))
+  end
+
+  test "reserved_quantity only counts usages from pending optimizations" do
+    glassplate = build_glassplate
+
+    pending = Optimization.create!(status: "pendiente")
+    confirmed = Optimization.create!(status: "confirmada")
+    cancelled = Optimization.create!(status: "cancelada")
+
+    OptimizationPlateUsage.create!(optimization: pending, glassplate: glassplate, quantity: 3)
+    OptimizationPlateUsage.create!(optimization: confirmed, glassplate: glassplate, quantity: 5)
+    OptimizationPlateUsage.create!(optimization: cancelled, glassplate: glassplate, quantity: 7)
+
+    assert_equal 3, glassplate.reserved_quantity
+  end
+
+  test "available_quantity subtracts only pending reservations and floors at 0" do
+    glassplate = build_glassplate(quantity: 5)
+    pending = Optimization.create!(status: "pendiente")
+
+    OptimizationPlateUsage.create!(optimization: pending, glassplate: glassplate, quantity: 3)
+    assert_equal 2.0, glassplate.available_quantity
+
+    OptimizationPlateUsage.create!(optimization: pending, glassplate: glassplate, quantity: 10)
+    assert_equal 0, glassplate.available_quantity
+  end
+
+  test "quantity cannot be set below the amount already reserved" do
+    glassplate = build_glassplate(quantity: 10)
+    pending = Optimization.create!(status: "pendiente")
+    OptimizationPlateUsage.create!(optimization: pending, glassplate: glassplate, quantity: 6)
+
+    glassplate.quantity = 5
+    assert_not glassplate.valid?
+    assert_includes glassplate.errors[:quantity], "no puede ser menor a la cantidad reservada (6)"
+  end
+
+  test "quantity can be set at or above the amount already reserved" do
+    glassplate = build_glassplate(quantity: 10)
+    pending = Optimization.create!(status: "pendiente")
+    OptimizationPlateUsage.create!(optimization: pending, glassplate: glassplate, quantity: 6)
+
+    glassplate.quantity = 6
+    assert glassplate.valid?
+
+    glassplate.quantity = 7
+    assert glassplate.valid?
+  end
+
+  test "a glassplate row can be at quantity 0 and persists" do
+    glassplate = build_glassplate(quantity: 0)
+
+    assert glassplate.persisted?
+    assert_equal 0, glassplate.reload.quantity
+  end
 end

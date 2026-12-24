@@ -217,6 +217,25 @@ class ProjectTest < ActiveSupport::TestCase
     assert_equal 'gray', project.status_color
   end
   
+  # Test para el nuevo estado "Pendiente de aceptación"
+  test "STATUSES includes Pendiente de aceptación" do
+    assert_includes Project::STATUSES, "Pendiente de aceptación"
+    assert_equal Project::AWAITING_ACCEPTANCE, "Pendiente de aceptación"
+  end
+
+  test "accepts Pendiente de aceptación as a valid status" do
+    project = Project.new(name: 'Proyecto válido', phone: '123456789', status: Project::AWAITING_ACCEPTANCE)
+    assert project.valid?, project.errors.full_messages.join(", ")
+  end
+
+  test "awaiting_acceptance scope filters projects pending optimization acceptance" do
+    awaiting = Project.create!(name: 'Esperando aceptación', phone: '123', status: Project::AWAITING_ACCEPTANCE)
+    pending = Project.create!(name: 'Pendiente', phone: '456', status: Project::PENDING)
+
+    assert_includes Project.awaiting_acceptance, awaiting
+    assert_not_includes Project.awaiting_acceptance, pending
+  end
+
   # Test para verificar que no hay callbacks personalizados definidos
   test "should not have custom callbacks defined" do
     # Ignorar callbacks estándar de Rails para asociaciones

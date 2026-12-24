@@ -16,7 +16,7 @@ class ApplicationHelperTest < ActionView::TestCase
   test "human_glass_color returns correct human-readable color" do
     assert_equal 'Incoloro', human_glass_color('INC')
     assert_equal 'Gris', human_glass_color('GRIS')
-    assert_equal 'Bronce', human_glass_color('BRONCE')
+    assert_equal 'Bronce', human_glass_color('BRC')
     assert_equal 'Esmerilado', human_glass_color('ESMERILADO')
     assert_equal 'INVALID', human_glass_color('INVALID')
   end
