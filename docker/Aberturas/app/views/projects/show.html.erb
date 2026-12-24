@@ -23,7 +23,7 @@
       <%= link_to pdf_project_path(@project, format: :pdf), class: "inline-flex items-center justify-center rounded-md border border-gray-300 bg-white hover:bg-gray-100 h-10 w-10 sm:h-12 sm:w-12 p-2", download: "proyecto_#{@project.id}.pdf", title: "Descargar PDF" do %>
         <%= image_tag "/download.svg", class: "w-6 h-6 sm:w-8 sm:h-8", alt: "Descargar PDF" %>
       <% end %>
-      <% if @project.status != 'Terminado' %>
+      <% if @project.status != Project::COMPLETED %>
         <%= button_to refresh_glass_prices_project_path(@project), method: :post, class: "inline-flex items-center justify-center rounded-md border border-gray-300 bg-white hover:bg-gray-100 h-10 w-10 sm:h-12 sm:w-12 p-2", title: "Actualizar precios de vidrios", data: { turbo_confirm: "¿Actualizar precios de vidrios para este proyecto? Solo afectará a los vidrios, no a insumos." } do %>
           <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 sm:h-8 sm:w-8 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-6.219-8.48" />
@@ -50,25 +50,14 @@
 
   <div class="mb-4 flex items-center gap-2">
     <strong>Estado:</strong>
-    <% badge_class =
-      case @project.status
-      when 'Terminado'
-        'bg-green-100 text-green-700'
-      when 'En Proceso'
-        'bg-blue-100 text-blue-700'
-      when 'Pendiente'
-        'bg-yellow-100 text-yellow-700'
-      else
-        'bg-gray-100 text-gray-500'
-      end
-    %>
-    <select id="status-selector-direct" class="inline-block rounded-full px-3 py-1 text-xs font-semibold <%= badge_class %> shadow-sm border border-transparent whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer" data-project-id="<%= @project.id %>">
-      <option value="Pendiente" <%= 'selected' if @project.status == 'Pendiente' %>>Pendiente</option>
-      <option value="En Proceso" <%= 'selected' if @project.status == 'En Proceso' %>>En Proceso</option>
-      <option value="Terminado" <%= 'selected' if @project.status == 'Terminado' %>>Terminado</option>
+    <% badge_class = Project::STATUS_STYLES.dig(@project.status, :badge_class) || 'bg-gray-100 text-gray-500' %>
+    <select id="status-selector-direct" class="inline-block rounded-full px-3 py-1 text-xs font-semibold <%= badge_class %> shadow-sm border border-transparent whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer" data-project-id="<%= @project.id %>" data-status-badge-classes='<%= raw(Project::STATUS_STYLES.transform_values { |styles| styles[:badge_class] }.to_json) %>'>
+      <% Project::STATUSES.each do |status_option| %>
+        <option value="<%= status_option %>" <%= 'selected' if @project.status == status_option %>><%= status_option %></option>
+      <% end %>
     </select>
   </div>
-  <% if @project.date_of_optimization.present? && @project.status == 'Terminado' %>
+  <% if @project.date_of_optimization.present? && @project.status == Project::COMPLETED %>
     <p class="mb-2"><strong>Fecha de optimización:</strong> <span id="project-optimization-date-view"><%= @project.date_of_optimization.strftime('%Y-%m-%d') %></span></p>
     <input type="date" id="project-optimization-date-edit" value="<%= @project.date_of_optimization.strftime('%Y-%m-%d') %>" style="display:none;" class="w-full border rounded px-2 py-1 mb-2" />
   <% end %>

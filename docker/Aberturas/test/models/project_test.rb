@@ -34,7 +34,7 @@ class ProjectTest < ActiveSupport::TestCase
   test "validates status values" do
     project = Project.new(name: 'Proyecto válido', phone: '123456789', status: 'Invalido')
     assert_not project.valid?
-    assert_includes project.errors[:status], "debe ser uno de: Pendiente, En Proceso, Terminado"
+    assert_includes project.errors[:status], "debe ser uno de: #{Project::STATUSES.join(', ')}"
   end
 
   # Test para validar estados válidos

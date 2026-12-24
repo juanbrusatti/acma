@@ -1,4 +1,46 @@
 class Project < ApplicationRecord
+  # Status constants (single source of truth for status literals and their presentation)
+  PENDING = "Pendiente"
+  IN_PROGRESS = "En Proceso"
+  AWAITING_ACCEPTANCE = "Pendiente de aceptación"
+  COMPLETED = "Terminado"
+
+  STATUSES = [PENDING, IN_PROGRESS, AWAITING_ACCEPTANCE, COMPLETED].freeze
+
+  # Presentation config per status: color name, badge classes (with/without border),
+  # text color class and icon path, consumed by Project#status_color, ProjectsHelper,
+  # DashboardHelper::STATUS_BADGE_CLASSES and the status_badge partial.
+  STATUS_STYLES = {
+    PENDING => {
+      color: "yellow",
+      text_color_class: "text-yellow-600",
+      badge_class: "bg-yellow-100 text-yellow-700",
+      dashboard_badge_class: "bg-yellow-100 text-yellow-700 border-yellow-200",
+      icon: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+    },
+    IN_PROGRESS => {
+      color: "blue",
+      text_color_class: "text-blue-600",
+      badge_class: "bg-blue-100 text-blue-700",
+      dashboard_badge_class: "bg-blue-100 text-blue-700 border-blue-200",
+      icon: "M12 2v4 M12 18v4 M4.93 4.93l2.83 2.83 M16.24 16.24l2.83 2.83 M2 12h4 M18 12h4 M4.93 19.07l2.83-2.83 M16.24 7.76l2.83-2.83"
+    },
+    AWAITING_ACCEPTANCE => {
+      color: "orange",
+      text_color_class: "text-orange-600",
+      badge_class: "bg-orange-100 text-orange-700",
+      dashboard_badge_class: "bg-orange-100 text-orange-700 border-orange-200",
+      icon: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+    },
+    COMPLETED => {
+      color: "green",
+      text_color_class: "text-green-600",
+      badge_class: "bg-green-100 text-green-700",
+      dashboard_badge_class: "bg-green-100 text-green-700 border-green-200",
+      icon: "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22,4 12,14.01 9,11.01"
+    }
+  }.freeze
+
   # Associations
   has_many :dvhs, dependent: :destroy
   has_many :glasscuttings, dependent: :destroy
@@ -13,15 +55,16 @@ class Project < ApplicationRecord
   validates :phone, presence: { message: "El teléfono no puede estar en blanco", full_message: false }
    # validates :description, presence: true, length: { minimum: 0, maximum: 500 }
   validates :status, presence: { message: "no puede estar en blanco", full_message: false }, inclusion: {
-    in: %w[Pendiente En\ Proceso Terminado],
-    message: "debe ser uno de: Pendiente, En Proceso, Terminado"
+    in: STATUSES,
+    message: "debe ser uno de: #{STATUSES.join(', ')}"
   }
   # validates :delivery_date, presence: true, comparison: { greater_than: -> { Date.current } }, if: -> { status == "Pendiente" }
 
   # Scopes for filtering projects by status and dates
-  scope :active, -> { where(status: "En Proceso") }
-  scope :completed, -> { where(status: "Terminado") }
-  scope :pending, -> { where(status: "Pendiente") }
+  scope :active, -> { where(status: IN_PROGRESS) }
+  scope :completed, -> { where(status: COMPLETED) }
+  scope :pending, -> { where(status: PENDING) }
+  scope :awaiting_acceptance, -> { where(status: AWAITING_ACCEPTANCE) }
   scope :overdue, -> { where("delivery_date < ?", Date.current) }
   scope :upcoming, -> { where("delivery_date >= ?", Date.current) }
 
@@ -29,7 +72,7 @@ class Project < ApplicationRecord
 
   # Check if project is overdue (delivery date passed and not completed)
   def overdue?
-    delivery_date.present? && delivery_date < Date.current && status != "Terminado"
+    delivery_date.present? && delivery_date < Date.current && status != COMPLETED
   end
 
   # Calculate days until delivery date
@@ -66,16 +109,7 @@ class Project < ApplicationRecord
 
   # Return color class for status display in views
   def status_color
-    case status
-    when "Terminado"
-      "green"
-    when "En Proceso"
-      "blue"
-    when "Pendiente"
-      "yellow"
-    else
-      "gray"
-    end
+    STATUS_STYLES.dig(status, :color) || "gray"
   end
 
   # Return pieces that can be converted from FLO to LAM

@@ -70,7 +70,6 @@ es:
               blank: "El teléfono no puede estar en blanco"
             status:
               blank: "El estado no puede estar en blanco"
-              inclusion: "debe ser uno de: Pendiente, En Proceso, Terminado"
         dvh:
           attributes:
             height:

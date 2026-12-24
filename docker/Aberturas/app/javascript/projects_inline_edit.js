@@ -13,6 +13,12 @@ export function setupProjectEditInline() {
   const statusEdit = document.getElementById('project-status-edit');
   const statusSelector = document.getElementById('status-selector');
   const statusSelectorDirect = document.getElementById('status-selector-direct');
+  // Status -> badge CSS classes map, rendered by Rails from Project::STATUS_STYLES
+  // (see app/views/projects/show.html.erb, data-status-badge-classes attribute)
+  // so this file doesn't need to duplicate the Ruby status constants.
+  const statusBadgeClasses = statusSelectorDirect
+    ? JSON.parse(statusSelectorDirect.dataset.statusBadgeClasses || '{}')
+    : {};
   const dateView = document.getElementById('project-date-view');
   const dateEdit = document.getElementById('project-date-edit');
 
@@ -77,16 +83,7 @@ export function setupProjectEditInline() {
   
   // Función auxiliar para obtener las clases CSS según el estado
   function getBadgeClassForStatus(status) {
-    switch(status) {
-      case 'Terminado':
-        return 'bg-green-100 text-green-700';
-      case 'En Proceso':
-        return 'bg-blue-100 text-blue-700';
-      case 'Pendiente':
-        return 'bg-yellow-100 text-yellow-700';
-      default:
-        return 'bg-gray-100 text-gray-500';
-    }
+    return statusBadgeClasses[status] || 'bg-gray-100 text-gray-500';
   }
 
   if (!editBtn || !confirmBtn || !cancelBtn) return;
