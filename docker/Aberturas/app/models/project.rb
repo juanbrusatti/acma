@@ -73,13 +73,14 @@ class Project < ApplicationRecord
     ActiveModel::Type::Boolean.new.cast(confirm_optimization_cancel)
   end
 
-  # Validations
-  validates :name, presence: { message: "El nombre del proyecto no puede estar en blanco", full_message: false }, length: { maximum: 100, message: "no puede tener más de %{count} caracteres", full_message: false }
-  validates :phone, presence: { message: "El teléfono no puede estar en blanco", full_message: false }
-   # validates :description, presence: true, length: { minimum: 0, maximum: 500 }
-  validates :status, presence: { message: "no puede estar en blanco", full_message: false }, inclusion: {
+  # Validations. Messages are full sentences on their own (views render
+  # error.message directly, not full_message, to avoid duplicating the
+  # attribute name - see app/views/projects/new.html.erb).
+  validates :name, presence: { message: "El nombre del proyecto no puede estar en blanco" }, length: { maximum: 100, message: "El nombre del proyecto no puede tener más de %{count} caracteres" }
+  validates :phone, presence: { message: "El teléfono no puede estar en blanco" }
+  validates :status, presence: { message: "El estado no puede estar en blanco" }, inclusion: {
     in: STATUSES,
-    message: "debe ser uno de: #{STATUSES.join(', ')}"
+    message: "El estado debe ser uno de: #{STATUSES.join(', ')}"
   }
   # validates :delivery_date, presence: true, comparison: { greater_than: -> { Date.current } }, if: -> { status == "Pendiente" }
 

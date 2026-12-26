@@ -27,14 +27,14 @@ class ProjectTest < ActiveSupport::TestCase
   test "validates maximum name length" do
     project = Project.new(name: 'a' * 101, phone: '123456789', status: 'Pendiente')
     assert_not project.valid?
-    assert_includes project.errors[:name], "no puede tener más de 100 caracteres"
+    assert_includes project.errors[:name], "El nombre del proyecto no puede tener más de 100 caracteres"
   end
 
   # Test para validar los valores del estado
   test "validates status values" do
     project = Project.new(name: 'Proyecto válido', phone: '123456789', status: 'Invalido')
     assert_not project.valid?
-    assert_includes project.errors[:status], "debe ser uno de: #{Project::STATUSES.join(', ')}"
+    assert_includes project.errors[:status], "El estado debe ser uno de: #{Project::STATUSES.join(', ')}"
   end
 
   # Test para validar estados válidos
