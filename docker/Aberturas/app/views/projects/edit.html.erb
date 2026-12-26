@@ -26,7 +26,7 @@
   <div class="border border-gray-300 rounded p-4 mb-4 dvh-fields space-y-4 mt-6">
 
     <!-- Fila 1: Tipología, Cámara, Ancho, Alto, Abertura, Cantidad -->
-    <div class="grid grid-cols-6 gap-6 mb-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 xl:gap-6 mb-4">
       <div>
         <label>Tipología</label>
         <input type="text" name="project[dvhs_attributes][][typology]" class="w-full border rounded px-2 py-1" placeholder="Ej: V-1" />
@@ -66,7 +66,7 @@
     <!-- Fila 2: Cristal 1 y Cristal 2 -->
     <div class="mb-4">
       <h3 class="font-semibold text-sm mb-2">Cristales</h3>
-      <div class="grid grid-cols-6 gap-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 xl:gap-6">
         <!-- Cristal 1 -->
         <div>
           <label class="text-xs text-gray-600">Cristal 1 - Tipo</label>
@@ -129,7 +129,7 @@
 <!-- Hidden template for cloning glasscutting fields -->
 <!--  Template for dynamically adding new glasscutting rows -->
 <template id="glasscutting-template">
-  <div class="grid grid-cols-9 gap-4 mb-4 glasscutting-fields mt-8">
+  <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-9 gap-4 mb-4 glasscutting-fields mt-8">
     <div>
       <label>Tipología</label>
       <input type="text" name="project[glasscuttings_attributes][][typology]" class="w-full border rounded px-2 py-1" placeholder="Ej: V-1" />
@@ -176,12 +176,12 @@
       <label>Cantidad</label>
       <input type="number" class="w-full border rounded px-2 py-1 quantity-input" value="1" min="1" max="100">
     </div>
-    <div class="flex items-center gap-2 col-span-1 mt-3">
-      <div class="btns-create-glass flex gap-2 mt-3">
+    <div class="flex flex-wrap items-center gap-2 col-span-full xl:col-span-1 mt-3">
+      <div class="btns-create-glass flex flex-wrap gap-2 mt-3">
         <button type="button" class="confirm-glass btn-create-glass bg-green-500 hover:bg-green-600 text-white px-2 py-2 rounded text-xs font-semibold leading-tight" style="min-width:1;">Confirmar</button>
         <button type="button" class="cancel-glass btn-create-glass bg-gray-200 hover:bg-gray-300 text-gray-700 px-2 py-2 rounded text-xs font-semibold leading-tight" style="min-width:1;">Cancelar</button>
       </div>
-      <div class="btns-edit-glass flex gap-2">
+      <div class="btns-edit-glass flex flex-wrap gap-2">
         <button type="button" class="save-glasscutting-edit btn-edit-glass bg-green-500 hover:bg-green-600 text-white px-2 py-2 rounded text-xs font-semibold leading-tight" style="min-width:0.5;">Guardar</button>
         <button type="button" class="cancel-glasscutting-edit btn-edit-glass bg-gray-200 hover:bg-gray-300 text-gray-700 px-2 py-2 rounded text-xs font-semibold leading-tight" style="min-width:0.5;">Cancelar</button>
       </div>
