@@ -291,6 +291,8 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     assert_match @project.name, response.body
     assert_select "form[action=?][method=post]", cancel_optimize_project_path(@project)
     assert_select "a[href=?]", cancel_optimize_project_path(@project), false
+    assert_select "a[href=?]", project_path(@project), text: "Dejar pendiente"
+    assert_match "puede confirmarla más tarde", response.body
   end
 
   test "confirm_optimization redirects when the project has no optimization" do

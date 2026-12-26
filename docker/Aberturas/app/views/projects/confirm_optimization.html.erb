@@ -127,6 +127,10 @@
     </div>
   <% end %>
 
+  <p class="text-sm text-gray-500 mb-4 text-right">
+    La optimización queda guardada con el stock reservado y puede confirmarla más tarde desde la obra o el panel principal.
+  </p>
+
   <div class="flex flex-col sm:flex-row gap-4 justify-end">
     <%= button_to cancel_optimize_project_path(@project),
                   method: :post,
@@ -134,6 +138,9 @@
                   data: { turbo_confirm: "¿Está seguro de cancelar esta optimización? Se liberarán las reservas de stock y sobrantes." } do %>
       Cancelar
     <% end %>
+
+    <%= link_to "Dejar pendiente", project_path(@project),
+                class: "inline-flex justify-center items-center px-6 py-3 border border-gray-300 rounded-md shadow-sm text-base font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400" %>
 
     <%= button_to accept_optimize_project_path(@project),
                   method: :post,
