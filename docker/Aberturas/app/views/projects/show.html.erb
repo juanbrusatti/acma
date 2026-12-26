@@ -33,8 +33,9 @@
       <% end %>
       <%= button_to project_path(@project),
                   method: :delete,
+                  params: @project.pending_optimization? ? { confirm_optimization_cancel: 1 } : {},
                   class: "inline-flex items-center justify-center rounded-md border border-red-300 bg-white hover:bg-red-50 h-10 w-10 sm:h-12 sm:w-12 p-2",
-                  data: { turbo_confirm: "¿Estás seguro de que deseas eliminar este proyecto? Esta acción no se puede deshacer.",
+                  data: { turbo_confirm: @project.pending_optimization? ? @project.pending_optimization_delete_warning : "¿Estás seguro de que deseas eliminar este proyecto? Esta acción no se puede deshacer.",
                           turbo_method: :delete },
                   title: "Eliminar proyecto" do %>
         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 sm:h-8 sm:w-8 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">

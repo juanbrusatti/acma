@@ -751,6 +751,15 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     assert_nil setup[:consumed_scrap].reload.optimization_dst_id
   end
 
+  test "show renders the delete warning as the turbo_confirm when the optimization is pending" do
+    setup = setup_pending_optimization
+
+    get project_url(@project)
+
+    assert_response :success
+    assert_match @project.pending_optimization_delete_warning, response.body
+  end
+
   test "destroy is allowed without touching stock when the optimization is confirmed" do
     optimization = Optimization.create!(status: "confirmada")
     @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED)

@@ -156,7 +156,7 @@ class ProjectsController < ApplicationController
 
     if @project.pending_optimization?
       unless ActiveModel::Type::Boolean.new.cast(params[:confirm_optimization_cancel])
-        redirect_to project_path(@project), alert: destroy_pending_optimization_warning(@project)
+        redirect_to project_path(@project), alert: @project.pending_optimization_delete_warning
         return
       end
 
@@ -866,19 +866,6 @@ class ProjectsController < ApplicationController
         updated_at: Time.current
       )
     end
-  end
-
-  # Warning shown (and required to be confirmed via confirm_optimization_cancel)
-  # before deleting a project whose optimization is still pending: deleting it
-  # cancels the whole optimization, including every other project it was
-  # batched with.
-  def destroy_pending_optimization_warning(project)
-    message = "Si elimina esta obra, la optimización que está pendiente de aceptación se va a cancelar y los retazos/planchas utilizados van a ser devueltos al stock."
-    other_names = project.co_optimized_project_names
-    if other_names.any?
-      message += " Tenga en cuenta que las obras #{other_names.join(', ')} estaban optimizadas en conjunto con esta obra, por lo tanto esas optimizaciones también se van a cancelar y deberá volver a optimizar."
-    end
-    message
   end
 
   def delete_used_scraps(used_scraps_data)
