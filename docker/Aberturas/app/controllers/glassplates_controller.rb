@@ -5,7 +5,10 @@ class GlassplatesController < ApplicationController
   def index
     # Aplicar filtros si existen
     @glassplates = Glassplate.all
-    @scraps = Scrap.order(created_at: :desc)
+    # Only scraps that physically exist in stock (available or reserved);
+    # a scrap pending creation by a not-yet-confirmed optimization isn't
+    # stock yet (see Scrap.existing).
+    @scraps = Scrap.existing.order(created_at: :desc)
     @last_scrap_import_result = ScrapImporter.last_result
 
     # Búsqueda unificada - busca en ambos tipos según el tab activo
@@ -30,6 +33,14 @@ class GlassplatesController < ApplicationController
     # Aplicar paginación
     @glassplates = @glassplates.order(created_at: :desc).paginate(page: params[:page], per_page: 10)
     @scraps = @scraps.order(created_at: :desc).paginate(page: params[:page], per_page: 10)
+
+    # Reserved quantity per visible glassplate, in one grouped query instead
+    # of calling Glassplate#reserved_quantity per row (N+1).
+    @reserved_plate_quantities = OptimizationPlateUsage
+      .joins(:optimization)
+      .where(optimizations: { status: "pendiente" }, glassplate_id: @glassplates.map(&:id))
+      .group(:glassplate_id)
+      .sum(:quantity)
   end
 
   # GET /glassplates/1 or /glassplates/1.json

@@ -127,7 +127,14 @@ class ScrapImporter
   end
 
   def generate_ref_number(scrap_type, thickness, color)
-    last_scrap = Scrap.where(scrap_type: scrap_type, thickness: thickness, color: color).order(ref_number: :desc).first
+    # Exclude scraps still pending creation by a not-yet-confirmed
+    # optimization (ref_number nil): on PostgreSQL, ORDER BY ref_number DESC
+    # sorts NULLs first, so without this filter the nil one would be picked
+    # as "last" and `nil + 1` would blow up (see ScrapsHelper#define_number_ref,
+    # which has the same guard, and test/helpers/scraps_helper_test.rb).
+    last_scrap = Scrap.where(scrap_type: scrap_type, thickness: thickness, color: color)
+                       .where.not(ref_number: nil)
+                       .order(ref_number: :desc).first
     if last_scrap
       last_scrap.ref_number + 1
     else

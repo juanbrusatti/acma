@@ -21,7 +21,10 @@ class StaticPagesController < ApplicationController
         total: Glassplate.count.to_i
       },
       scraps: {
-        total: Scrap.count.to_i
+        # Only scraps that physically exist in stock (available or reserved
+        # by a pending optimization); a scrap a pending optimization would
+        # only create once confirmed is not stock yet.
+        total: Scrap.existing.count.to_i
       }
     }
   end
@@ -30,7 +33,9 @@ class StaticPagesController < ApplicationController
   def load_projects_data
     {
       active_projects: Project.where(status: 'En Proceso').count,
-      completed_this_month: Project.where(status: 'Terminado', updated_at: Time.current.beginning_of_month..Time.current.end_of_month).count
+      completed_this_month: Project.where(status: 'Terminado', updated_at: Time.current.beginning_of_month..Time.current.end_of_month).count,
+      awaiting_acceptance: Project.awaiting_acceptance.count,
+      without_optimization: Project.without_optimization.count
     }
   end
 end
