@@ -513,6 +513,19 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     assert_match "Optimizar Corte", response.body
   end
 
+  test "show keeps the Editar link once the optimization is confirmed, but still hides Optimizar Corte" do
+    optimization = Optimization.create!(status: "confirmada")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED, date_of_optimization: Date.current)
+
+    get project_url(@project)
+    assert_response :success
+    assert_match "Editar", response.body
+    assert_no_match "Optimizar Corte", response.body
+
+    get new_project_url(project_id: @project.id)
+    assert_response :success
+  end
+
   # --- end to end ---
 
   test "end to end: optimize, cancel, optimize again, confirm" do
