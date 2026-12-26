@@ -359,6 +359,29 @@ class ProjectTest < ActiveSupport::TestCase
     assert project.glass_change?
   end
 
+  test "glass_change? is false when only a dvh's innertube changes" do
+    project = Project.create!(name: "Obra", phone: "123", status: Project::PENDING)
+    dvh = project.dvhs.create!(valid_dvh_attrs)
+    project.reload
+
+    project.assign_attributes(dvhs_attributes: [ { id: dvh.id, innertube: 9 } ])
+
+    assert_not project.glass_change?
+  end
+
+  test "glass_change? is still true when a dvh's typology or type_opening changes" do
+    project = Project.create!(name: "Obra", phone: "123", status: Project::PENDING)
+    dvh = project.dvhs.create!(valid_dvh_attrs)
+    project.reload
+
+    project.assign_attributes(dvhs_attributes: [ { id: dvh.id, typology: "D2" } ])
+    assert project.glass_change?
+
+    project.reload
+    project.assign_attributes(dvhs_attributes: [ { id: dvh.id, type_opening: "Aluminio" } ])
+    assert project.glass_change?
+  end
+
   test "pending_optimization? and confirmed_optimization? reflect the optimization status" do
     project = Project.create!(name: "Obra", phone: "123", status: Project::PENDING)
     assert_not project.pending_optimization?

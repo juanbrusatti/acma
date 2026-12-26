@@ -638,6 +638,42 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     assert_equal setup[:optimization].id, other.optimization_id
   end
 
+  test "update with only a dvh innertube change on a pending project does not cancel the optimization" do
+    setup = setup_pending_optimization
+    dvh = build_dvh(@project)
+
+    patch project_url(@project), params: {
+      project: {
+        name: @project.name,
+        phone: @project.phone,
+        dvhs_attributes: { "0" => { id: dvh.id, innertube: 9 } }
+      }
+    }
+
+    assert_redirected_to projects_path
+    assert_equal 9, dvh.reload.innertube
+    assert_equal "pendiente", setup[:optimization].reload.status
+    @project.reload
+    assert_equal setup[:optimization].id, @project.optimization_id
+  end
+
+  test "update with only a dvh innertube change is allowed on a confirmed project" do
+    optimization = Optimization.create!(status: "confirmada")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED)
+    dvh = build_dvh(@project)
+
+    patch project_url(@project), params: {
+      project: {
+        name: @project.name,
+        phone: @project.phone,
+        dvhs_attributes: { "0" => { id: dvh.id, innertube: 9 } }
+      }
+    }
+
+    assert_redirected_to projects_path
+    assert_equal 9, dvh.reload.innertube
+  end
+
   test "update with confirmation cancels the optimization for the whole group and saves the glass edit" do
     setup = setup_pending_optimization
     other = build_project(name: "Obra Hermana", optimization_id: setup[:optimization].id, status: Project::AWAITING_ACCEPTANCE)

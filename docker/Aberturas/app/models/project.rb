@@ -16,8 +16,9 @@ class Project < ApplicationRecord
 
   # Glasscutting/Dvh attributes that don't count as a "glass change" for
   # optimization-protection purposes (see #glass_change?). Price is
-  # recalculated independently of what was actually cut.
-  GLASS_CHANGE_IGNORED_ATTRIBUTES = %w[price].freeze
+  # recalculated independently of what was actually cut; innertube (DVH
+  # camera) doesn't affect what glass was cut either.
+  GLASS_CHANGE_IGNORED_ATTRIBUTES = %w[price innertube].freeze
 
   # Presentation config per status: color name, badge classes (with/without border),
   # text color class and icon path, consumed by Project#status_color, ProjectsHelper,
