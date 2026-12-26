@@ -109,7 +109,9 @@ class ScrapsController < ApplicationController
 
   # GET /scraps/export
   def export
-    @scraps = Scrap.all.order(created_at: :desc)
+    # Only scraps that physically exist in stock; a scrap pending creation
+    # by a not-yet-confirmed optimization isn't stock yet (see Scrap.existing).
+    @scraps = Scrap.existing.order(created_at: :desc)
     
     respond_to do |format|
       format.xlsx do

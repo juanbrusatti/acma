@@ -14,11 +14,20 @@
         <div>
           <h2 class="text-3xl font-bold mb-1 text-gray-900">Listado de Proyectos</h2>
           <p class="text-gray-400 text-base mb-2">Obras en curso, finalizadas y pendientes.</p>
+          <% if params[:optimization] == "none" %>
+            <span class="inline-flex items-center gap-2 rounded-full bg-orange-100 text-orange-700 px-3 py-1 text-sm font-medium">
+              Sin optimizar
+              <%= link_to projects_path(search: params[:search], status: params[:status]), class: "hover:text-orange-900", title: "Quitar filtro" do %>
+                &times;
+              <% end %>
+            </span>
+          <% end %>
         </div>
 
         <!-- Barra de búsqueda y filtro -->
         <div class="flex flex-col md:flex-row gap-3 w-full md:w-auto">
           <%= form_tag projects_path, method: :get, class: "flex flex-col md:flex-row gap-3 w-full" do %>
+            <%= hidden_field_tag :optimization, params[:optimization] if params[:optimization].present? %>
             <div class="relative w-full md:w-64">
               <%= text_field_tag :search, params[:search], placeholder: "Buscar por nombre", class: "pl-10 pr-4 py-2 border border-gray-300 rounded-lg w-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" %>
               <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
@@ -44,7 +53,7 @@
               <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg transition duration-300 flex-1">
                 Filtrar
               </button>
-              <% if params[:search].present? || (params[:status].present? && params[:status] != "Todos") %>
+              <% if params[:search].present? || (params[:status].present? && params[:status] != "Todos") || params[:optimization].present? %>
                 <%= link_to "Limpiar", projects_path, class: "bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-2 px-4 rounded-lg transition duration-300 flex-1 text-center" %>
               <% end %>
             </div>
@@ -71,7 +80,7 @@
           <% else %>
             <tr>
               <td colspan="5" class="text-center py-10 text-gray-400">
-                <% if params[:search].present? || params[:status].present? && params[:status] != "Todos" %>
+                <% if params[:search].present? || (params[:status].present? && params[:status] != "Todos") || params[:optimization].present? %>
                   No se encontraron proyectos con los filtros aplicados.
                 <% else %>
                   No hay proyectos cargados.
@@ -92,7 +101,7 @@
           next_label: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>',
           inner_window: 2,
           outer_window: 1,
-          params: { search: params[:search], status: params[:status] }
+          params: { search: params[:search], status: params[:status], optimization: params[:optimization] }
         %>
       </div>
     </div>

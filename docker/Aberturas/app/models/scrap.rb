@@ -11,6 +11,14 @@ class Scrap < ApplicationRecord
   scope :reserved, -> { where.not(optimization_dst_id: nil) }
   scope :pending_creation, -> { where.not(optimization_src_id: nil) }
 
+  # Scraps that physically exist in stock right now - available or reserved,
+  # but not scraps a still-pending optimization would only create once
+  # confirmed (optimization_src_id present). Use this instead of
+  # Scrap.all/Scrap.count/Scrap.order anywhere scraps are listed, counted or
+  # exported for a human (dashboard, inventory page, exports): showing a
+  # pending-creation scrap would promise stock that doesn't exist yet.
+  scope :existing, -> { where(optimization_src_id: nil) }
+
   # ref_number validation — assigned only on optimization confirm, so scraps
   # pending creation by a not-yet-confirmed optimization (optimization_src_id
   # present) don't have one yet.

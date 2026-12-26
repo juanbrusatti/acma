@@ -23,6 +23,11 @@ class ProjectsController < ApplicationController
       @projects = @projects.where(status: params[:status])
     end
 
+    # Filtrar por obras sin optimización (dashboard reminder card)
+    if params[:optimization] == "none"
+      @projects = @projects.without_optimization
+    end
+
     @projects = @projects.order(created_at: :desc).paginate(page: params[:page], per_page: 10)
   end
 

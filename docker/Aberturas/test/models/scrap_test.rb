@@ -93,6 +93,21 @@ class ScrapTest < ActiveSupport::TestCase
     assert_not_includes Scrap.pending_creation, available
   end
 
+  test "existing scope excludes only scraps pending creation by an unconfirmed optimization" do
+    optimization = Optimization.create!(status: "pendiente")
+
+    available = build_scrap(ref_number: 1)
+    reserved = build_scrap(ref_number: 2, optimization_dst_id: optimization.id)
+    pending_creation = Scrap.create!(
+      input_work: "OBRA TEST 1", scrap_type: "LAM", thickness: "3+3", color: "INC",
+      width: 100, height: 100, optimization_src_id: optimization.id
+    )
+
+    assert_includes Scrap.existing, available
+    assert_includes Scrap.existing, reserved
+    assert_not_includes Scrap.existing, pending_creation
+  end
+
   # --- Reserved scrap edit/destroy protection ---
 
   test "a reserved scrap cannot be destroyed" do

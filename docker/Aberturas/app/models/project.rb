@@ -99,6 +99,12 @@ class Project < ApplicationRecord
   scope :overdue, -> { where("delivery_date < ?", Date.current) }
   scope :upcoming, -> { where("delivery_date >= ?", Date.current) }
 
+  # Projects that still need to be optimized: no optimization attached yet
+  # and not already finished (a Terminado project with no optimization_id
+  # just means it was completed through some other path and isn't a
+  # pending reminder). Used by the "N obras sin optimizar" dashboard card.
+  scope :without_optimization, -> { where(optimization_id: nil).where.not(status: COMPLETED) }
+
   # Instance methods
 
   # True when this project's optimization (if any) is still "pendiente"

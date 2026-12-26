@@ -236,6 +236,29 @@ class ProjectTest < ActiveSupport::TestCase
     assert_not_includes Project.awaiting_acceptance, pending
   end
 
+  test "without_optimization scope includes non-completed projects with no optimization" do
+    unoptimized = Project.create!(name: 'Sin optimizar', phone: '111', status: Project::PENDING)
+    in_progress_unoptimized = Project.create!(name: 'En proceso sin optimizar', phone: '222', status: Project::IN_PROGRESS)
+
+    assert_includes Project.without_optimization, unoptimized
+    assert_includes Project.without_optimization, in_progress_unoptimized
+  end
+
+  test "without_optimization scope excludes projects that already have an optimization" do
+    optimization = Optimization.create!(status: "pendiente")
+    awaiting = Project.create!(name: 'Esperando', phone: '333', status: Project::AWAITING_ACCEPTANCE, optimization_id: optimization.id)
+
+    assert_not_includes Project.without_optimization, awaiting
+  end
+
+  test "without_optimization scope excludes Terminado projects even with no optimization" do
+    # A finished project with no optimization_id isn't a "needs optimizing"
+    # reminder - it's already done through some other path.
+    done = Project.create!(name: 'Terminado sin optimizar', phone: '444', status: Project::COMPLETED)
+
+    assert_not_includes Project.without_optimization, done
+  end
+
   # Test para verificar que no hay callbacks personalizados definidos
   test "should not have custom callbacks defined" do
     # Ignorar callbacks estándar de Rails para asociaciones

@@ -180,6 +180,10 @@
                     <td class="px-4 py-2 text-center"><%= glassplate.height %></td>
                     <td class="px-4 py-2 text-center">
                       <span class="text-lg font-medium"><%= glassplate.quantity.to_i %></span>
+                      <% reserved = @reserved_plate_quantities[glassplate.id] %>
+                      <% if reserved.present? && reserved > 0 %>
+                        <span class="block text-xs text-gray-400"><%= reserved.to_i %> reservadas</span>
+                      <% end %>
                     </td>
                     <td class="px-4 py-2 text-center">
                       <div class="flex gap-2 justify-center">
@@ -255,7 +259,12 @@
               <tbody class="[&_tr:last-child]:border-0">
                 <% @scraps&.each do |scrap| %>
                   <tr class="border-b transition-colors hover:bg-muted/50" data-scrap-id="<%= scrap.id %>">
-                    <td class="px-4 py-2 text-center"><%= scrap.ref_number %></td>
+                    <td class="px-4 py-2 text-center">
+                      <%= scrap.ref_number %>
+                      <% if scrap.optimization_dst_id.present? %>
+                        <span class="ml-1 inline-flex items-center rounded-full bg-gray-100 text-gray-500 px-2 py-0.5 text-[10px] font-medium align-middle">Reservado</span>
+                      <% end %>
+                    </td>
                     <td class="px-4 py-2 text-center"><%= scrap.scrap_type %></td>
                     <td class="px-4 py-2 text-center"><%= scrap.thickness %></td>
                     <td class="px-4 py-2 text-center"><%= scrap.color %></td>
