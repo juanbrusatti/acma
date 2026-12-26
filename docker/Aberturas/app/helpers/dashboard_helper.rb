@@ -47,14 +47,6 @@ module DashboardHelper
     "#{pluralize(completed_this_month, 'completado')} este mes"
   end
 
-  # === DASHBOARD REMINDER CARDS (stage 5) ===
-
-  # Note: deliberately not using Rails' `pluralize` helper here - the app's
-  # default I18n locale is :es (config/application.rb) and no Spanish
-  # inflection rules are configured, so ActiveSupport::Inflector#pluralize
-  # silently returns Spanish nouns unchanged (e.g. "obra".pluralize(:es) ==
-  # "obra"). Existing dashboard texts built on `pluralize` carry this same
-  # latent bug - flagged separately, not fixed here.
   def awaiting_acceptance_text(count)
     return 'Sin obras pendientes' if count.zero?
     "#{count} #{count == 1 ? 'obra' : 'obras'} esperando confirmación"
