@@ -488,6 +488,43 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     assert_includes response.content_type, "application/zip"
   end
 
+  test "download_optimization_zip also works for a confirmed optimization" do
+    optimization = Optimization.create!(status: "confirmada", plans_zip: "ZIP_FILE_CONTENTS")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED)
+
+    get download_optimization_zip_project_url(@project)
+
+    assert_response :success
+    assert_equal "ZIP_FILE_CONTENTS", response.body
+  end
+
+  test "show renders the download link for a pending optimization with a zip" do
+    optimization = Optimization.create!(status: "pendiente", plans_zip: "ZIP_FILE_CONTENTS")
+    @project.update_columns(optimization_id: optimization.id, status: Project::AWAITING_ACCEPTANCE)
+
+    get project_url(@project)
+
+    assert_response :success
+    assert_select "a[href=?]", download_optimization_zip_project_path(@project)
+  end
+
+  test "show renders the download link for a confirmed optimization with a zip" do
+    optimization = Optimization.create!(status: "confirmada", plans_zip: "ZIP_FILE_CONTENTS")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED)
+
+    get project_url(@project)
+
+    assert_response :success
+    assert_select "a[href=?]", download_optimization_zip_project_path(@project)
+  end
+
+  test "show omits the download link when there is no optimization" do
+    get project_url(@project)
+
+    assert_response :success
+    assert_select "a[href=?]", download_optimization_zip_project_path(@project), false
+  end
+
   test "download_optimization_zip redirects when there is no optimization data" do
     get download_optimization_zip_project_url(@project)
 

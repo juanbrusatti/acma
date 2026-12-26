@@ -374,6 +374,27 @@ class ProjectTest < ActiveSupport::TestCase
     assert project.confirmed_optimization?
   end
 
+  test "optimization_zip_available? reflects status and the presence of a zip" do
+    project = Project.create!(name: "Obra", phone: "123", status: Project::PENDING)
+    assert_not project.optimization_zip_available?
+
+    pending_no_zip = Optimization.create!(status: "pendiente")
+    project.update_columns(optimization_id: pending_no_zip.id)
+    assert_not project.optimization_zip_available?
+
+    pending_with_zip = Optimization.create!(status: "pendiente", plans_zip: "ZIP")
+    project.update_columns(optimization_id: pending_with_zip.id)
+    assert project.optimization_zip_available?
+
+    confirmed_with_zip = Optimization.create!(status: "confirmada", plans_zip: "ZIP")
+    project.update_columns(optimization_id: confirmed_with_zip.id)
+    assert project.optimization_zip_available?
+
+    cancelled_with_zip = Optimization.create!(status: "cancelada", plans_zip: "ZIP")
+    project.update_columns(optimization_id: cancelled_with_zip.id)
+    assert_not project.optimization_zip_available?
+  end
+
   test "co_optimized_project_names lists the other projects sharing the optimization" do
     optimization = Optimization.create!(status: "pendiente")
     project = Project.create!(name: "Obra A", phone: "123", status: Project::PENDING)

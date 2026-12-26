@@ -123,6 +123,13 @@ class Project < ApplicationRecord
     optimization_status == "confirmada"
   end
 
+  # Whether this project's optimization has a ZIP of plans ready to download,
+  # pending or confirmed (never queries the plans_zip blob itself).
+  def optimization_zip_available?
+    return false if optimization_id.blank?
+    Optimization.where(id: optimization_id, status: %w[pendiente confirmada]).where.not(plans_zip: nil).exists?
+  end
+
   # Names of the other projects that share this project's optimization
   # (i.e. were optimized together in the same batch). Empty when this
   # project has no optimization or was optimized alone.
