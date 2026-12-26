@@ -270,34 +270,6 @@
   }
 }
 
-.dashboard-section {
-  display: grid;
-  gap: 1rem;
-}
-
-@media (min-width: 768px) {
-  .dashboard-section {
-    gap: 2rem;
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (min-width: 1280px) {
-  .dashboard-section {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-.dashboard-projects-section {
-  grid-column: span 2;
-}
-
-@media (min-width: 1280px) {
-  .dashboard-projects-section {
-    grid-column: span 2;
-  }
-}
-
 /* === RESPONSIVE === */
 @media (hover: none), (pointer: coarse) {
   .glass-card:hover {
