@@ -195,4 +195,12 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     # 4 from setup + 15 created - 10 on first page = 9 on second page
     assert_select 'table tbody tr', { count: 9 }
   end
+
+  test "create with a blank phone re-renders the form without duplicating the field name in the message" do
+    post projects_url, params: { project: { name: "Proyecto sin teléfono", phone: "" } }
+
+    assert_response :unprocessable_entity
+    assert_match "El teléfono no puede estar en blanco", response.body
+    assert_no_match "Teléfono El teléfono", response.body
+  end
 end

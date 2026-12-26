@@ -16,8 +16,9 @@ class Project < ApplicationRecord
 
   # Glasscutting/Dvh attributes that don't count as a "glass change" for
   # optimization-protection purposes (see #glass_change?). Price is
-  # recalculated independently of what was actually cut.
-  GLASS_CHANGE_IGNORED_ATTRIBUTES = %w[price].freeze
+  # recalculated independently of what was actually cut; innertube (DVH
+  # camera) doesn't affect what glass was cut either.
+  GLASS_CHANGE_IGNORED_ATTRIBUTES = %w[price innertube].freeze
 
   # Presentation config per status: color name, badge classes (with/without border),
   # text color class and icon path, consumed by Project#status_color, ProjectsHelper,
@@ -72,13 +73,14 @@ class Project < ApplicationRecord
     ActiveModel::Type::Boolean.new.cast(confirm_optimization_cancel)
   end
 
-  # Validations
-  validates :name, presence: { message: "El nombre del proyecto no puede estar en blanco", full_message: false }, length: { maximum: 100, message: "no puede tener más de %{count} caracteres", full_message: false }
-  validates :phone, presence: { message: "El teléfono no puede estar en blanco", full_message: false }
-   # validates :description, presence: true, length: { minimum: 0, maximum: 500 }
-  validates :status, presence: { message: "no puede estar en blanco", full_message: false }, inclusion: {
+  # Validations. Messages are full sentences on their own (views render
+  # error.message directly, not full_message, to avoid duplicating the
+  # attribute name - see app/views/projects/new.html.erb).
+  validates :name, presence: { message: "El nombre del proyecto no puede estar en blanco" }, length: { maximum: 100, message: "El nombre del proyecto no puede tener más de %{count} caracteres" }
+  validates :phone, presence: { message: "El teléfono no puede estar en blanco" }
+  validates :status, presence: { message: "El estado no puede estar en blanco" }, inclusion: {
     in: STATUSES,
-    message: "debe ser uno de: #{STATUSES.join(', ')}"
+    message: "El estado debe ser uno de: #{STATUSES.join(', ')}"
   }
   # validates :delivery_date, presence: true, comparison: { greater_than: -> { Date.current } }, if: -> { status == "Pendiente" }
 
@@ -123,6 +125,13 @@ class Project < ApplicationRecord
     optimization_status == "confirmada"
   end
 
+  # Whether this project's optimization has a ZIP of plans ready to download,
+  # pending or confirmed (never queries the plans_zip blob itself).
+  def optimization_zip_available?
+    return false if optimization_id.blank?
+    Optimization.where(id: optimization_id, status: %w[pendiente confirmada]).where.not(plans_zip: nil).exists?
+  end
+
   # Names of the other projects that share this project's optimization
   # (i.e. were optimized together in the same batch). Empty when this
   # project has no optimization or was optimized alone.
@@ -137,6 +146,19 @@ class Project < ApplicationRecord
   # same optimization, since cancelling it cancels all of them.
   def pending_optimization_edit_warning
     message = "Si desea modificar la obra, la optimización que está pendiente de aceptación se va a cancelar y los retazos/planchas utilizados van a ser devueltos al stock."
+    other_names = co_optimized_project_names
+    if other_names.any?
+      message += " Tenga en cuenta que las obras #{other_names.join(', ')} estaban optimizadas en conjunto con esta obra, por lo tanto esas optimizaciones también se van a cancelar y deberá volver a optimizar."
+    end
+    message
+  end
+
+  # Warning shown (and required to be confirmed via confirm_optimization_cancel)
+  # before deleting a project whose optimization is still pending: deleting it
+  # cancels the whole optimization, including every other project it was
+  # batched with.
+  def pending_optimization_delete_warning
+    message = "Si elimina esta obra, la optimización que está pendiente de aceptación se va a cancelar y los retazos/planchas utilizados van a ser devueltos al stock."
     other_names = co_optimized_project_names
     if other_names.any?
       message += " Tenga en cuenta que las obras #{other_names.join(', ')} estaban optimizadas en conjunto con esta obra, por lo tanto esas optimizaciones también se van a cancelar y deberá volver a optimizar."

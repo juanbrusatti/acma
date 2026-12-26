@@ -289,6 +289,10 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_match @project.name, response.body
+    assert_select "form[action=?][method=post]", cancel_optimize_project_path(@project)
+    assert_select "a[href=?]", cancel_optimize_project_path(@project), false
+    assert_select "a[href=?]", project_path(@project), text: "Dejar pendiente"
+    assert_match "puede confirmarla más tarde", response.body
   end
 
   test "confirm_optimization redirects when the project has no optimization" do
@@ -427,7 +431,7 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
   test "cancel_optimize releases every reservation and the project becomes optimizable again" do
     setup = setup_pending_optimization
 
-    get cancel_optimize_project_url(@project)
+    post cancel_optimize_project_url(@project)
 
     assert_redirected_to project_path(@project)
 
@@ -456,11 +460,19 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     optimization = Optimization.create!(status: "confirmada")
     @project.update_columns(optimization_id: optimization.id)
 
-    get cancel_optimize_project_url(@project)
+    post cancel_optimize_project_url(@project)
 
     assert_redirected_to project_path(@project)
     assert_equal "Solo se pueden cancelar optimizaciones pendientes.", flash[:alert]
     assert_equal "confirmada", optimization.reload.status
+  end
+
+  test "cancel_optimize no longer responds to GET" do
+    setup_pending_optimization
+
+    get cancel_optimize_project_url(@project)
+
+    assert_response :not_found
   end
 
   # --- download_optimization_zip ---
@@ -474,6 +486,43 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "ZIP_FILE_CONTENTS", response.body
     assert_includes response.content_type, "application/zip"
+  end
+
+  test "download_optimization_zip also works for a confirmed optimization" do
+    optimization = Optimization.create!(status: "confirmada", plans_zip: "ZIP_FILE_CONTENTS")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED)
+
+    get download_optimization_zip_project_url(@project)
+
+    assert_response :success
+    assert_equal "ZIP_FILE_CONTENTS", response.body
+  end
+
+  test "show renders the download link for a pending optimization with a zip" do
+    optimization = Optimization.create!(status: "pendiente", plans_zip: "ZIP_FILE_CONTENTS")
+    @project.update_columns(optimization_id: optimization.id, status: Project::AWAITING_ACCEPTANCE)
+
+    get project_url(@project)
+
+    assert_response :success
+    assert_select "a[href=?]", download_optimization_zip_project_path(@project)
+  end
+
+  test "show renders the download link for a confirmed optimization with a zip" do
+    optimization = Optimization.create!(status: "confirmada", plans_zip: "ZIP_FILE_CONTENTS")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED)
+
+    get project_url(@project)
+
+    assert_response :success
+    assert_select "a[href=?]", download_optimization_zip_project_path(@project)
+  end
+
+  test "show omits the download link when there is no optimization" do
+    get project_url(@project)
+
+    assert_response :success
+    assert_select "a[href=?]", download_optimization_zip_project_path(@project), false
   end
 
   test "download_optimization_zip redirects when there is no optimization data" do
@@ -513,6 +562,19 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     assert_match "Optimizar Corte", response.body
   end
 
+  test "show keeps the Editar link once the optimization is confirmed, but still hides Optimizar Corte" do
+    optimization = Optimization.create!(status: "confirmada")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED, date_of_optimization: Date.current)
+
+    get project_url(@project)
+    assert_response :success
+    assert_match "Editar", response.body
+    assert_no_match "Optimizar Corte", response.body
+
+    get new_project_url(project_id: @project.id)
+    assert_response :success
+  end
+
   # --- end to end ---
 
   test "end to end: optimize, cancel, optimize again, confirm" do
@@ -526,7 +588,7 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     first_optimization_id = @project.optimization_id
     assert_not_nil first_optimization_id
 
-    get cancel_optimize_project_url(@project)
+    post cancel_optimize_project_url(@project)
     @project.reload
     assert_equal Project::PENDING, @project.status
     assert_nil @project.optimization_id
@@ -574,6 +636,42 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     other.reload
     assert_equal setup[:optimization].id, @project.optimization_id
     assert_equal setup[:optimization].id, other.optimization_id
+  end
+
+  test "update with only a dvh innertube change on a pending project does not cancel the optimization" do
+    setup = setup_pending_optimization
+    dvh = build_dvh(@project)
+
+    patch project_url(@project), params: {
+      project: {
+        name: @project.name,
+        phone: @project.phone,
+        dvhs_attributes: { "0" => { id: dvh.id, innertube: 9 } }
+      }
+    }
+
+    assert_redirected_to projects_path
+    assert_equal 9, dvh.reload.innertube
+    assert_equal "pendiente", setup[:optimization].reload.status
+    @project.reload
+    assert_equal setup[:optimization].id, @project.optimization_id
+  end
+
+  test "update with only a dvh innertube change is allowed on a confirmed project" do
+    optimization = Optimization.create!(status: "confirmada")
+    @project.update_columns(optimization_id: optimization.id, status: Project::COMPLETED)
+    dvh = build_dvh(@project)
+
+    patch project_url(@project), params: {
+      project: {
+        name: @project.name,
+        phone: @project.phone,
+        dvhs_attributes: { "0" => { id: dvh.id, innertube: 9 } }
+      }
+    }
+
+    assert_redirected_to projects_path
+    assert_equal 9, dvh.reload.innertube
   end
 
   test "update with confirmation cancels the optimization for the whole group and saves the glass edit" do
@@ -736,6 +834,15 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     assert_not Project.exists?(@project.id)
     assert_not Scrap.exists?(setup[:new_scrap].id)
     assert_nil setup[:consumed_scrap].reload.optimization_dst_id
+  end
+
+  test "show renders the delete warning as the turbo_confirm when the optimization is pending" do
+    setup = setup_pending_optimization
+
+    get project_url(@project)
+
+    assert_response :success
+    assert_match @project.pending_optimization_delete_warning, response.body
   end
 
   test "destroy is allowed without touching stock when the optimization is confirmed" do

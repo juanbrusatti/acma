@@ -1,4 +1,5 @@
-<div class="container mx-auto mt-10 bg-white rounded-lg shadow p-6 sm:p-8 max-w-7xl" id="project-details">
+<div class="px-4 sm:px-6 lg:px-8">
+<div class="mx-auto w-full mt-10 bg-white rounded-lg shadow p-4 sm:p-6 lg:p-8 max-w-7xl" id="project-details">
   <style>
     /* Estilos del scrollbar del contenedor que realmente scrollea */
     .scroll-area::-webkit-scrollbar {
@@ -33,8 +34,9 @@
       <% end %>
       <%= button_to project_path(@project),
                   method: :delete,
+                  params: @project.pending_optimization? ? { confirm_optimization_cancel: 1 } : {},
                   class: "inline-flex items-center justify-center rounded-md border border-red-300 bg-white hover:bg-red-50 h-10 w-10 sm:h-12 sm:w-12 p-2",
-                  data: { turbo_confirm: "¿Estás seguro de que deseas eliminar este proyecto? Esta acción no se puede deshacer.",
+                  data: { turbo_confirm: @project.pending_optimization? ? @project.pending_optimization_delete_warning : "¿Estás seguro de que deseas eliminar este proyecto? Esta acción no se puede deshacer.",
                           turbo_method: :delete },
                   title: "Eliminar proyecto" do %>
         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 sm:h-8 sm:w-8 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -73,7 +75,7 @@
   <% end %>
   <p class="mb-2 text-sm text-gray-400">ID: <%= @project.id %></p>
 
-  <div class="mb-4 flex gap-8 items-center">
+  <div class="mb-4 flex flex-wrap gap-4 sm:gap-8 items-center">
     <div>
       <span class="font-semibold">Precio sin IVA:</span>
       <span id="project-price-view" class="ml-2"><%= format_argentine_currency((@project.price_without_iva || @project.subtotal), unit: "$", precision: 2) %></span>
@@ -103,7 +105,7 @@
   <% end %>
 
   <% if @pending_optimization.present? %>
-    <div class="mt-6 bg-orange-50 border-l-4 border-orange-400 p-4 flex items-center justify-between gap-4">
+    <div class="mt-6 bg-orange-50 border-l-4 border-orange-400 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <p class="text-sm text-orange-800">
         Este proyecto tiene una optimización <strong>pendiente de aceptación</strong>.
       </p>
@@ -111,14 +113,15 @@
     </div>
   <% end %>
 
-  <div class="mt-8 flex flex-col sm:flex-row gap-4 justify-between" id="project-actions-view">
-    <% if !@project.date_of_optimization.present? %>
-      <%= link_to "Editar", new_project_path(project_id: @project.id), class: "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-6" %>
-      <% if @project.optimization_id.nil? %>
-        <button id="open-optimize-modal" class="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-6">
-          Optimizar Corte
-        </button>
-      <% end %>
+  <div class="mt-8 flex flex-col sm:flex-row sm:flex-wrap gap-4 justify-between" id="project-actions-view">
+    <%= link_to "Editar", new_project_path(project_id: @project.id), class: "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-6" %>
+    <% if !@project.date_of_optimization.present? && @project.optimization_id.nil? %>
+      <button id="open-optimize-modal" class="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-6">
+        Optimizar Corte
+      </button>
+    <% end %>
+    <% if @project.optimization_zip_available? %>
+      <%= link_to "Descargar planos (ZIP)", download_optimization_zip_project_path(@project), class: "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-6", data: { turbo: false } %>
     <% end %>
     <%= link_to "Volver", projects_path, class: "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-6" %>
   </div>
@@ -317,4 +320,5 @@
       <% end %>
     </div>
   </div>
+</div>
 </div>

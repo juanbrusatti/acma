@@ -1,4 +1,5 @@
-<div class="container mx-auto mt-10 bg-white rounded-lg shadow p-6 sm:p-8 max-w-4xl">
+<div class="px-4 sm:px-6 lg:px-8">
+<div class="mx-auto w-full mt-10 bg-white rounded-lg shadow p-6 sm:p-8 max-w-4xl">
   <div class="mb-6">
     <h1 class="text-3xl lg:text-4xl font-bold mb-4">Confirmar Optimización</h1>
     <h2 class="text-xl text-gray-700 mb-4">Proyecto: <%= @project.name %></h2>
@@ -127,12 +128,20 @@
     </div>
   <% end %>
 
+  <p class="text-sm text-gray-500 mb-4 text-right">
+    La optimización queda guardada con el stock reservado y puede confirmarla más tarde desde la obra o el panel principal.
+  </p>
+
   <div class="flex flex-col sm:flex-row gap-4 justify-end">
-    <%= link_to cancel_optimize_project_path(@project),
-                class: "inline-flex justify-center items-center px-6 py-3 border border-gray-300 rounded-md shadow-sm text-base font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500",
-                data: { turbo_confirm: "¿Está seguro de cancelar esta optimización? Se liberarán las reservas de stock y sobrantes." } do %>
+    <%= button_to cancel_optimize_project_path(@project),
+                  method: :post,
+                  class: "inline-flex justify-center items-center px-6 py-3 border border-gray-300 rounded-md shadow-sm text-base font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500",
+                  data: { turbo_confirm: "¿Está seguro de cancelar esta optimización? Se liberarán las reservas de stock y sobrantes." } do %>
       Cancelar
     <% end %>
+
+    <%= link_to "Dejar pendiente", project_path(@project),
+                class: "inline-flex justify-center items-center px-6 py-3 border border-gray-300 rounded-md shadow-sm text-base font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400" %>
 
     <%= button_to accept_optimize_project_path(@project),
                   method: :post,
@@ -141,4 +150,5 @@
       Confirmar
     <% end %>
   </div>
+</div>
 </div>

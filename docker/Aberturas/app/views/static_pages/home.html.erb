@@ -12,19 +12,12 @@
       <%= render 'dashboard/budget_card' %>
       <%= render 'dashboard/awaiting_acceptance_card' %>
       <%= render 'dashboard/without_optimization_card' %>
+      <%= render 'dashboard/prices_card' %>
     </div>
 
-    <!-- Secondary Dashboard Section -->
-    <div class="dashboard-section mt-1 flex-1 min-h-0">
-      <!-- Recent Projects Section -->
-      <div class="dashboard-projects-section h-full">
-        <%= render 'dashboard/recent_projects' %>
-      </div>
-
-      <!-- Side Cards -->
-      <div class="grid auto-rows-max items-start gap-2">
-        <%= render 'dashboard/prices_card' %>
-      </div>
+    <!-- Recent Projects: full width, third row -->
+    <div class="dashboard-row-gap flex-1 min-h-0">
+      <%= render 'dashboard/recent_projects' %>
     </div>
   </main>
 </div>
