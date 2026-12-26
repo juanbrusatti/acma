@@ -216,3 +216,13 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+.dashboard-row-gap {
+  margin-top: 0.5rem;
+}
+
+@media (min-width: 768px) {
+  .dashboard-row-gap {
+    margin-top: 1.25rem;
+  }
+}
