@@ -129,14 +129,14 @@
 <!-- Hidden template for cloning glasscutting fields -->
 <!--  Template for dynamically adding new glasscutting rows -->
 <template id="glasscutting-template">
-  <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-9 gap-4 mb-4 glasscutting-fields mt-8">
+  <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-4 xl:gap-3 mb-4 glasscutting-fields mt-8">
     <div>
-      <label>Tipología</label>
-      <input type="text" name="project[glasscuttings_attributes][][typology]" class="w-full border rounded px-2 py-1" placeholder="Ej: V-1" />
+      <label class="text-sm">Tipología</label>
+      <input type="text" name="project[glasscuttings_attributes][][typology]" class="w-full min-w-0 border rounded px-1.5 py-1 text-sm" placeholder="Ej: V-1" />
     </div>
     <div>
-      <label>Tipo</label>
-      <select name="project[glasscuttings_attributes][][glass_type]" class="w-full border rounded px-2 py-1 glass-type-select">
+      <label class="text-sm">Tipo</label>
+      <select name="project[glasscuttings_attributes][][glass_type]" class="w-full min-w-0 border rounded px-1.5 py-1 text-sm glass-type-select">
         <option value="">Seleccionar</option>
         <option value="LAM">LAM</option>
         <option value="FLO">FLO</option>
@@ -144,44 +144,44 @@
       </select>
     </div>
     <div>
-      <label>Grosor</label>
-      <select name="project[glasscuttings_attributes][][thickness]" class="w-full border rounded px-2 py-1 glass-thickness-select">
+      <label class="text-sm">Grosor</label>
+      <select name="project[glasscuttings_attributes][][thickness]" class="w-full min-w-0 border rounded px-1.5 py-1 text-sm glass-thickness-select">
         <option value="">Seleccionar</option>
       </select>
     </div>
     <div>
-      <label>Alto</label>
-      <input type="number" name="project[glasscuttings_attributes][][height]" class="w-full border rounded px-2 py-1">
+      <label class="text-sm">Alto</label>
+      <input type="number" name="project[glasscuttings_attributes][][height]" class="w-full min-w-0 border rounded px-1.5 py-1 text-sm">
     </div>
     <div>
-      <label>Ancho</label>
-      <input type="number" name="project[glasscuttings_attributes][][width]" class="w-full border rounded px-2 py-1">
+      <label class="text-sm">Ancho</label>
+      <input type="number" name="project[glasscuttings_attributes][][width]" class="w-full min-w-0 border rounded px-1.5 py-1 text-sm">
     </div>
     <div>
-      <label>Color</label>
-      <select name="project[glasscuttings_attributes][][color]" class="w-full border rounded px-2 py-1 glass-color-select">
+      <label class="text-sm">Color</label>
+      <select name="project[glasscuttings_attributes][][color]" class="w-full min-w-0 border rounded px-1.5 py-1 text-sm glass-color-select">
         <option value="">Seleccionar</option>
       </select>
     </div>
 
     <div>
-      <label>Abertura</label>
-      <select name="project[glasscuttings_attributes][][type_opening]" class="w-full border rounded px-2 py-1">
+      <label class="text-sm">Abertura</label>
+      <select name="project[glasscuttings_attributes][][type_opening]" class="w-full min-w-0 border rounded px-1.5 py-1 text-sm">
         <option value="">Seleccionar</option>
         <option value="PVC">PVC</option>
         <option value="Aluminio">Aluminio</option>
       </select>
     </div>
     <div class="quantity-field" data-only-create>
-      <label>Cantidad</label>
-      <input type="number" class="w-full border rounded px-2 py-1 quantity-input" value="1" min="1" max="100">
+      <label class="text-sm">Cantidad</label>
+      <input type="number" class="w-full min-w-0 border rounded px-1.5 py-1 text-sm quantity-input" value="1" min="1" max="100">
     </div>
-    <div class="flex flex-wrap items-center gap-2 col-span-full xl:col-span-1 mt-3">
-      <div class="btns-create-glass flex flex-wrap gap-2 mt-3">
+    <div class="col-span-full flex flex-row flex-wrap items-center gap-2 mt-3">
+      <div class="btns-create-glass flex flex-row gap-2">
         <button type="button" class="confirm-glass btn-create-glass bg-green-500 hover:bg-green-600 text-white px-2 py-2 rounded text-xs font-semibold leading-tight" style="min-width:1;">Confirmar</button>
         <button type="button" class="cancel-glass btn-create-glass bg-gray-200 hover:bg-gray-300 text-gray-700 px-2 py-2 rounded text-xs font-semibold leading-tight" style="min-width:1;">Cancelar</button>
       </div>
-      <div class="btns-edit-glass flex flex-wrap gap-2">
+      <div class="btns-edit-glass flex flex-row gap-2">
         <button type="button" class="save-glasscutting-edit btn-edit-glass bg-green-500 hover:bg-green-600 text-white px-2 py-2 rounded text-xs font-semibold leading-tight" style="min-width:0.5;">Guardar</button>
         <button type="button" class="cancel-glasscutting-edit btn-edit-glass bg-gray-200 hover:bg-gray-300 text-gray-700 px-2 py-2 rounded text-xs font-semibold leading-tight" style="min-width:0.5;">Cancelar</button>
       </div>
