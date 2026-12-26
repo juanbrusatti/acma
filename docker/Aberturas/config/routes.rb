@@ -31,7 +31,7 @@ Rails.application.routes.draw do
       post :refresh_glass_prices
       get :confirm_optimization
       post :accept_optimize
-      get :cancel_optimize
+      post :cancel_optimize
       get :download_optimization_zip
       get :convertible_pieces
     end

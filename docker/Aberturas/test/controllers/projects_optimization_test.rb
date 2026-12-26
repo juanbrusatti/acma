@@ -289,6 +289,8 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_match @project.name, response.body
+    assert_select "form[action=?][method=post]", cancel_optimize_project_path(@project)
+    assert_select "a[href=?]", cancel_optimize_project_path(@project), false
   end
 
   test "confirm_optimization redirects when the project has no optimization" do
@@ -427,7 +429,7 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
   test "cancel_optimize releases every reservation and the project becomes optimizable again" do
     setup = setup_pending_optimization
 
-    get cancel_optimize_project_url(@project)
+    post cancel_optimize_project_url(@project)
 
     assert_redirected_to project_path(@project)
 
@@ -456,11 +458,19 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     optimization = Optimization.create!(status: "confirmada")
     @project.update_columns(optimization_id: optimization.id)
 
-    get cancel_optimize_project_url(@project)
+    post cancel_optimize_project_url(@project)
 
     assert_redirected_to project_path(@project)
     assert_equal "Solo se pueden cancelar optimizaciones pendientes.", flash[:alert]
     assert_equal "confirmada", optimization.reload.status
+  end
+
+  test "cancel_optimize no longer responds to GET" do
+    setup_pending_optimization
+
+    get cancel_optimize_project_url(@project)
+
+    assert_response :not_found
   end
 
   # --- download_optimization_zip ---
@@ -539,7 +549,7 @@ class ProjectsOptimizationTest < ActionDispatch::IntegrationTest
     first_optimization_id = @project.optimization_id
     assert_not_nil first_optimization_id
 
-    get cancel_optimize_project_url(@project)
+    post cancel_optimize_project_url(@project)
     @project.reload
     assert_equal Project::PENDING, @project.status
     assert_nil @project.optimization_id
